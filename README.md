@@ -1,4 +1,6 @@
-# WSA-Next
+# 适用于 Windows 平台的Android™的子系统
+
+> 本仓库是 [wesmar/wsa-next](https://github.com/wesmar/wsa-next) 的 fork，仅将软件显示名称改为「适用于 Windows 平台的Android™的子系统」；功能、安装目录与上游更新源不变。原项目作者 Marek Wesołowski (wesmar)，遵循 MIT 许可证。
 
 <div align="center">
 

@@ -291,6 +291,11 @@ try {
     # "ł"; the Polish and Czech transforms carry the full name.
     $manufacturerAscii = 'Marek Wesolowski - wesmar'
     $manufacturer = 'Marek Wesołowski - wesmar'
+    # Display name of this fork. The English database (code page 1252) cannot hold it, so the base
+    # ProductName/shortcuts stay 'WSA-Next' and each language transform below replaces them where
+    # its code page can (zh-cn/zh-tw; their (TM) spelling is msi-strings.json's replace rule, as
+    # GBK/Big5 have no (TM) sign). UpgradeCode and all identifiers stay unchanged.
+    $displayName = '适用于 Windows 平台的Android™的子系统'
     $properties = [ordered]@{
         ProductCode            = NewGuid
         ProductName            = 'WSA-Next'
@@ -708,6 +713,11 @@ try {
         Sql $ldb 'UPDATE `Property` SET `Value` = ? WHERE `Property` = ?' @("$lcid", 'ProductLanguage')
         Sql $ldb 'UPDATE `Property` SET `Value` = ? WHERE `Property` = ?' @($localManufacturer, 'Manufacturer')
         Sql $ldb 'UPDATE `Property` SET `Value` = ? WHERE `Property` = ?' @((& $s 'ShortcutDesc'), 'ARPCOMMENTS')
+        $localDisplayName = try { ForCodePage $displayName $codePage $info.replace 'ProductName' } catch { 'WSA-Next' }
+        Sql $ldb 'UPDATE `Property` SET `Value` = ? WHERE `Property` = ?' @($localDisplayName, 'ProductName')
+        Sql $ldb 'UPDATE `Shortcut` SET `Name` = ?' @($localDisplayName)
+        Sql $ldb 'UPDATE `Feature` SET `Title` = ? WHERE `Feature` = ?' @($localDisplayName, 'MainFeature')
+        Sql $ldb 'UPDATE `Registry` SET `Value` = ? WHERE `Registry` = ?' @($localDisplayName, 'RegAppName')
         Sql $ldb 'UPDATE `LaunchCondition` SET `Description` = ? WHERE `Condition` = ?' @((& $s 'Need64'), 'VersionNT64')
         Sql $ldb 'UPDATE `LaunchCondition` SET `Description` = ? WHERE `Condition` = ?' @((& $s 'NewerInstalled'), 'NOT NEWERVERSIONDETECTED OR Installed')
         foreach ($sc in 'StartMenuShortcut', 'DesktopShortcut') { Sql $ldb 'UPDATE `Shortcut` SET `Description` = ? WHERE `Shortcut` = ?' @((& $s 'ShortcutDesc'), $sc) }
