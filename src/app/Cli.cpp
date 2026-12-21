@@ -264,8 +264,8 @@ std::wstring RunningModeText() {
 int Status(Console& con, const Args& args) {
     const Core::SystemInfo s = Core::Inspect();
     const Signature::Origin origin = Signature::Check();
-    con.Line(std::format(L"WSA-Next version          {} ({})", Config::kAppVersion, Config::kArch));
-    con.Line(std::format(L"WSA-Next build            {}", origin == Signature::Origin::Official      ? L"official (publisher signature)"
+    con.Line(std::format(L"{} version          {} ({})", Config::kAppTitle, Config::kAppVersion, Config::kArch));
+    con.Line(std::format(L"{} build            {}", Config::kAppTitle, origin == Signature::Origin::Official      ? L"official (publisher signature)"
                                                           : origin == Signature::Origin::Unsigned    ? L"unofficial (not signed)"
                                                           : origin == Signature::Origin::OtherSigner ? L"unofficial (signed by someone else)"
                                                                                                      : L"modified after signing"));
