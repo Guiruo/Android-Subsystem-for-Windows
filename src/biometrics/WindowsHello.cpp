@@ -105,7 +105,7 @@ private:
     // On top only when WSA's window is, so the dialog does not stay above other programs' windows.
     static HWND Create(int x, int y, HWND wsa) {
         const DWORD top = !wsa || (GetWindowLongPtrW(wsa, GWL_EXSTYLE) & WS_EX_TOPMOST) ? WS_EX_TOPMOST : 0;
-        const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED | top, L"STATIC", L"WSA-Next", WS_POPUP, x, y, 1, 1, wsa,
+        const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED | top, L"STATIC", L"适用于 Windows 平台的Android™的子系统", WS_POPUP, x, y, 1, 1, wsa,
                                             nullptr, GetModuleHandleW(nullptr), nullptr);
         if (window) {
             SetLayeredWindowAttributes(window, 0, 0, LWA_ALPHA);  // fully transparent
