@@ -33,13 +33,14 @@ D2D1_COLOR_F LevelColor(Level level) {
 
 float MainWindow::ContentHeight(bool withLog) const {
     const std::size_t components = m_manifest ? m_manifest->components.size() : 0;
-    return 4 + kBarH + 6 + kReleaseH + 10 + LowerCardsHeight(components) + 6 + 28 + kMargin + (withLog ? kLogH : 0);
+    return kPageTitleTop + kPageTitleH + kPageTitleGap + kReleaseH + 10 + LowerCardsHeight(components) + 6 + 28 + kMargin +
+           (withLog ? kLogH : 0);
 }
 
 float MainWindow::ButtonWidth() const {
     float widest = m_fonts.F(kButtonW);
-    // One width for every button of the right-hand columns, the two on the menu bar's line included.
-    for (UINT id : {CmdCancel, CmdLaunch, CmdInstall, CmdChangeFolder, CmdBtToggle, CmdUpdateApp, CmdApps, CmdSupport}) {
+    // One width for every button of the cards' right-hand columns.
+    for (UINT id : {CmdCancel, CmdLaunch, CmdInstall, CmdChangeFolder, CmdBtToggle}) {
         wchar_t text[128]{};
         GetWindowTextW(GetDlgItem(m_hwnd, static_cast<int>(id)), text, static_cast<int>(std::size(text)));
         const auto look = m_looks.find(id);
@@ -55,7 +56,7 @@ void MainWindow::Layout() {
     GetClientRect(m_hwnd, &rc);
     const auto& f = m_fonts;
     // The apps panel, while open, stands beside everything else at the right; W is the width left
-    // of it (the menu bar, the cards, the log).
+    // of it (the navigation pane, the cards, the log).
     m_appsWidth = m_apps.IsOpen() ? static_cast<int>(std::lround(AppsWidth(static_cast<float>(rc.right)))) : 0;
     const float W = static_cast<float>(rc.right - m_appsWidth), H = static_cast<float>(rc.bottom);
     const float m = f.F(kMargin), p = f.F(kPad), bw = ButtonWidth(), bh = f.F(kButtonH), gap = f.F(kGap), row = f.F(kRowH);
@@ -65,30 +66,27 @@ void MainWindow::Layout() {
                      static_cast<int>(std::lround(r.bottom - r.top)), SWP_NOZORDER | SWP_NOACTIVATE);
     };
 
-    m_menu.Layout(f.F(6), f.F(4), f.F(kBarH));
-    // On the menu bar's line, centred on the menu's text: "Support" right above the card's right-hand
-    // column (Change, Bluetooth, Repair) and, while a newer WSA-Next is out, "Update app" above the
-    // next one (Launch) - the same width and the same edges, in every language. "Apps" takes the
-    // next free column to the left: above Launch, or above Cancel while "Update app" is there.
-    {
-        const float h = f.F(26), mid = f.F(4 + kBarH / 2), right = W - m - p;
-        auto column = [&](UINT id, float index) {
-            place(id, {right - (index + 1) * bw - index * gap, mid - h / 2, right - index * (bw + gap), mid + h / 2});
-        };
-        column(CmdSupport, 0);
-        column(CmdUpdateApp, 1);
-        column(CmdApps, m_appUpdate.empty() ? 1.0f : 2.0f);
-        ShowWindow(GetDlgItem(m_hwnd, CmdUpdateApp), m_appUpdate.empty() ? SW_HIDE : SW_SHOWNA);
-        // The apps panel is a card like the others: the cards' margin at the right and the foot,
-        // its top on the line of these buttons' tops, its left the cards' margin away from them.
-        m_apps.Place({rc.right - m_appsWidth, static_cast<LONG>(std::lround(mid - h / 2)), rc.right - static_cast<LONG>(std::lround(m)),
-                      rc.bottom - static_cast<LONG>(std::lround(m))});
-    }
-    float y = f.F(4 + kBarH + 6);
+    // The navigation pane down the left, full height; the content (page title, cards, log)
+    // stands beside it. The pane's button rows are covered by their buttons; "Update app" shows
+    // only while a newer WSA-Next is out, its row staying reserved so nothing else moves.
+    const float navW = f.F(kNavW);
+    m_menu.Layout(navW, H);
+    place(CmdApps, m_menu.ButtonRect(CmdApps));
+    place(CmdSupport, m_menu.ButtonRect(CmdSupport));
+    place(CmdUpdateApp, m_menu.ButtonRect(CmdUpdateApp));
+    ShowWindow(GetDlgItem(m_hwnd, CmdUpdateApp), m_appUpdate.empty() ? SW_HIDE : SW_SHOWNA);
+    // The apps panel is a card like the others: the cards' margin at the right and the foot, its
+    // top level with the page title, its left the cards' margin away from the content.
+    m_apps.Place({rc.right - m_appsWidth, static_cast<LONG>(std::lround(f.F(kPageTitleTop))),
+                  rc.right - static_cast<LONG>(std::lround(m)), rc.bottom - static_cast<LONG>(std::lround(m))});
+
+    const float contentLeft = navW + m;
+    m_pageTitleRect = {contentLeft, f.F(kPageTitleTop), W - m, f.F(kPageTitleTop + kPageTitleH)};
+    float y = f.F(kPageTitleTop + kPageTitleH + kPageTitleGap);
 
     // Release card
-    const float left = m + p, right = W - m - p;
-    m_releaseCard = {m, y, W - m, y + f.F(kReleaseH)};
+    const float left = contentLeft + p, right = W - m - p;
+    m_releaseCard = {contentLeft, y, W - m, y + f.F(kReleaseH)};
     float cy = y + p;
     m_titleRect = {left, cy, right, cy + f.F(kTitleH)};
     cy += f.F(kTitleH);
@@ -119,17 +117,17 @@ void MainWindow::Layout() {
     const float logH = m_logVisible ? std::max(f.F(60), std::min({f.F(kLogH), H * 0.4f, spare})) : 0;
     const float expanderH = f.F(28);
     const float expanderTop = H - m - logH - expanderH - (m_logVisible ? f.F(4) : 0);
-    place(CmdExpand, {m - f.F(4), expanderTop, m + f.F(160), expanderTop + expanderH});
+    place(CmdExpand, {contentLeft - f.F(4), expanderTop, contentLeft + f.F(160), expanderTop + expanderH});
     if (m_logVisible) {
-        m_logCard = {m, expanderTop + expanderH + f.F(4), W - m, H - m};
+        m_logCard = {contentLeft, expanderTop + expanderH + f.F(4), W - m, H - m};
         place(kIdLog, Inset(m_logCard, f.F(4), f.F(4)));
     }
 
     // This PC (left) and Components (right) share the space between.
     y = m_releaseCard.bottom + f.F(10);
     const float bottom = std::max(y + f.F(80), expanderTop - f.F(6));
-    const float split = m + (W - 2 * m - f.F(10)) * 0.46f;
-    m_systemCard = {m, y, split, bottom};
+    const float split = contentLeft + (W - m - contentLeft - f.F(10)) * 0.46f;
+    m_systemCard = {contentLeft, y, split, bottom};
     m_componentsCard = {split + f.F(10), y, W - m, bottom};
 
     // Google Play registration: a compact button at the right of the card's sixth row.
@@ -203,7 +201,7 @@ RECT CentredIn(const RECT& r, const RECT& area) {
 
 void MainWindow::RestorePlacement(int showCommand) {
     const UINT dpi = GetDpiForWindow(m_hwnd);
-    RECT window{0, 0, MulDiv(720, static_cast<int>(dpi), 96), MulDiv(static_cast<int>(ContentHeight(m_logVisible)), static_cast<int>(dpi), 96)};
+    RECT window{0, 0, MulDiv(960, static_cast<int>(dpi), 96), MulDiv(static_cast<int>(ContentHeight(m_logVisible)), static_cast<int>(dpi), 96)};
     AdjustWindowRectExForDpi(&window, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
     MONITORINFO mi{sizeof mi};
     GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
@@ -222,6 +220,19 @@ void MainWindow::RestorePlacement(int showCommand) {
         const RECT work = WorkArea(r);
         const bool sameScreen = read == 8 && EqualRect(&was, &work);
         window = sameScreen && Inside(r, work) ? r : CentredIn(r, work);
+    }
+    // A place saved before the navigation pane (about 720 wide) is widened to the new minimum,
+    // so the pane does not squeeze the cards out; it stays on its screen where it can.
+    {
+        RECT least{0, 0, MulDiv(static_cast<int>(kNavW + kContentMinW), static_cast<int>(dpi), 96), 0};
+        AdjustWindowRectExForDpi(&least, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+        const LONG minWidth = least.right - least.left;
+        if (window.right - window.left < minWidth) {
+            const RECT work = WorkArea(window);
+            const LONG width = std::min(minWidth, work.right - work.left);
+            window.left = std::clamp(window.left, work.left, work.right - width);
+            window.right = window.left + width;
+        }
     }
     SetWindowPos(m_hwnd, nullptr, window.left, window.top, window.right - window.left, window.bottom - window.top, SWP_NOZORDER | SWP_NOACTIVATE);
     Layout();
@@ -345,7 +356,8 @@ void MainWindow::Paint() {
     Ui::Paint(ps.dc(), client, m_fonts, [&](Canvas& c) {
         c.CollectCut(&m_tips.Cut());
         c.Clear(Graphics::Get().Base());
-        m_menu.Paint(c);
+        m_menu.Paint(c, !m_apps.IsOpen());
+        c.Text(Text::Get(IDS_NAV_HOME), m_pageTitleRect, Font::Title, Color::Text);
         PaintReleaseCard(c);
         PaintSystemCard(c);
         PaintComponentsCard(c);

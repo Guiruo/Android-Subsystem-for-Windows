@@ -135,6 +135,11 @@ BEGIN
     IDS_MI_RUN_READY                 "Keep WSA ready, so apps open quicker"
     IDS_MI_RUN_NEEDED                "Start WSA only when an app needs it"
     IDS_MI_SHARE_CLIPBOARD           "Send the clipboard's text or link to an Android app…"
+    IDS_NAV_HOME                     "Home"
+    IDS_NAV_SECTION_INSTALL          "Install and data"
+    IDS_NAV_SECTION_DEVICE           "Android and devices"
+    IDS_NAV_SECTION_PERSONAL         "Appearance and support"
+    IDS_NAV_SUBTITLE                 "Subsystem for Windows"
     // Buttons and labels
     IDS_BTN_INSTALL                  "Install"
     IDS_BTN_UPDATE                   "Update"

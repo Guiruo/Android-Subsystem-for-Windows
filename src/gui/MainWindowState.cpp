@@ -109,7 +109,7 @@ void MainWindow::OnRefreshed(Core::SystemInfo system, std::optional<Core::Manife
     } else {
         Log(Level::Error, Text::Format(IDS_STATUS_NO_MANIFEST, m_manifestError));
     }
-    // A newer WSA-Next: the button left of "Support". What was found also goes to the background
+    // A newer WSA-Next: its row in the navigation pane. What was found also goes to the background
     // host's icon (its dot), which reads it from the settings.
     m_appUpdate.clear();
     if (m_manifest) {

@@ -1,5 +1,5 @@
 // WSA-Next © 2026 Marek Wesołowski - wesmar
-// Main window: menu bar, context menus, accelerators and the enabled / checked state of items.
+// Main window: the navigation pane's menus, context menus, accelerators and the enabled / checked state of items.
 #include "gui/MainWindow.h"
 #include "gui/MainWindowDetail.h"
 #include "core/Update.h"
@@ -20,7 +20,13 @@ void MainWindow::BuildMenus() {
         m.AddItem(menu, id, Text::Get(text), shortcut, radio);
     };
 
-    HMENU file = m.AddMenu(Text::Get(IDS_MENU_FILE));
+    // The pane, top to bottom: identity, Home, then the sections. The button rows (Apps, Donate,
+    // Update app) are placed over their rows by Layout; their buttons are in kButtons.
+    m.SetIdentity(L"Android 15", Text::Get(IDS_NAV_SUBTITLE));  // the release's name, every language
+    m.AddHome(Text::Get(IDS_NAV_HOME));
+    m.AddSection(Text::Get(IDS_NAV_SECTION_INSTALL));
+
+    HMENU file = m.AddMenu(Text::Get(IDS_MENU_FILE), Icon::Folder, NavColor::File);
     item(file, CmdInstall, IDS_MI_INSTALL, L"Ctrl+I");
     item(file, CmdCancel, IDS_CANCEL, L"Esc");
     item(file, CmdCheck, IDS_MI_CHECK, L"F5");
@@ -50,7 +56,7 @@ void MainWindow::BuildMenus() {
     m.AddSeparator(file);
     item(file, CmdExit, IDS_MI_EXIT, L"Ctrl+Q");
 
-    m_sourceMenu = m.AddMenu(Text::Get(IDS_MENU_SOURCE));
+    m_sourceMenu = m.AddMenu(Text::Get(IDS_MENU_SOURCE), Icon::Globe, NavColor::Source);
     item(m_sourceMenu, CmdSourceGitHub, IDS_MI_SRC_GITHUB, L"", true);
     item(m_sourceMenu, CmdSourceMirror, IDS_MI_SRC_MIRROR, L"", true);
     item(m_sourceMenu, CmdSourceLocal, IDS_MI_SRC_LOCAL, L"", true);
@@ -58,16 +64,10 @@ void MainWindow::BuildMenus() {
     m.AddSeparator(m_sourceMenu);
     item(m_sourceMenu, CmdReleases, IDS_MI_RELEASES);
 
-    HMENU bluetooth = m.AddMenu(Text::Get(IDS_MENU_BLUETOOTH));
-    item(bluetooth, CmdBtStart, IDS_MI_BT_START, L"Ctrl+B");
-    item(bluetooth, CmdBtStop, IDS_MI_BT_STOP);
-    m.AddSeparator(bluetooth);
-    item(bluetooth, CmdBtAutostart, IDS_MI_BT_AUTOSTART);
-    m.AddSeparator(bluetooth);
-    item(bluetooth, CmdBtLog, IDS_MI_BT_LOG);
+    m.AddSection(Text::Get(IDS_NAV_SECTION_DEVICE));
 
     // Android: the two things opened most often, then one submenu per subject.
-    HMENU android = m.AddMenu(Text::Get(IDS_MENU_ANDROID));
+    HMENU android = m.AddMenu(Text::Get(IDS_MENU_ANDROID), Icon::Phone, NavColor::Android);
     item(android, CmdAndroidSettings, IDS_MI_ANDROID_SETTINGS);
     item(android, CmdAndroidFiles, IDS_MI_ANDROID_FILES);
     m.AddItem(android, CmdUsbDevices, Text::Get(IDS_USB_TITLE) + L"…", L"Ctrl+U");
@@ -151,7 +151,19 @@ void MainWindow::BuildMenus() {
     item(developer, CmdDeveloperMode, IDS_MI_DEV_MODE);
     item(developer, CmdCopyAdb, IDS_MI_COPY_ADB);
 
-    HMENU view = m.AddMenu(Text::Get(IDS_MENU_VIEW));
+    HMENU bluetooth = m.AddMenu(Text::Get(IDS_MENU_BLUETOOTH), Icon::Bluetooth, NavColor::Bluetooth);
+    item(bluetooth, CmdBtStart, IDS_MI_BT_START, L"Ctrl+B");
+    item(bluetooth, CmdBtStop, IDS_MI_BT_STOP);
+    m.AddSeparator(bluetooth);
+    item(bluetooth, CmdBtAutostart, IDS_MI_BT_AUTOSTART);
+    m.AddSeparator(bluetooth);
+    item(bluetooth, CmdBtLog, IDS_MI_BT_LOG);
+
+    m.AddButtonRow(CmdApps);  // the apps panel, beside the cards at the right
+
+    m.AddSection(Text::Get(IDS_NAV_SECTION_PERSONAL));
+
+    HMENU view = m.AddMenu(Text::Get(IDS_MENU_VIEW), Icon::View, NavColor::View);
     item(view, CmdApps, IDS_MI_APPS, L"Ctrl+P");
     m.AddSeparator(view);
     item(view, CmdViewLog, IDS_MI_LOG, L"Ctrl+L");
@@ -185,12 +197,15 @@ void MainWindow::BuildMenus() {
                   true);
     }
 
-    HMENU help = m.AddMenu(Text::Get(IDS_MENU_HELP));
+    HMENU help = m.AddMenu(Text::Get(IDS_MENU_HELP), Icon::Info, NavColor::Help);
     item(help, CmdUpdateApp, IDS_MI_UPDATE_APP);
     item(help, CmdUpdateCheck, IDS_MI_UPDATE_CHECK);
     m.AddSeparator(help);
     item(help, CmdHelpCli, IDS_MI_HELP_CLI, L"F1");
     item(help, CmdAbout, IDS_MI_ABOUT);
+
+    m.AddButtonRow(CmdSupport);
+    m.AddButtonRow(CmdUpdateApp);  // shown only while a newer WSA-Next is out (Layout)
 
     m_logMenu = m.CreatePopup();
     item(m_logMenu, CmdCopyLog, IDS_MI_COPY_LOG, L"Ctrl+C");
@@ -212,7 +227,7 @@ void MainWindow::BuildMenus() {
 
     RECT client{};
     GetClientRect(m_hwnd, &client);
-    if (client.right > 0) Layout();  // the menu bar width depends on the language
+    if (client.right > 0) Layout();  // the pane and cards follow the language
 }
 
 void MainWindow::BuildAccelerators() {

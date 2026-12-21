@@ -138,6 +138,12 @@
 #define IDS_MI_RUN_READY                 11109
 #define IDS_MI_RUN_NEEDED                11110
 #define IDS_MI_SHARE_CLIPBOARD           11111
+// The navigation pane (gui/Menus.h)
+#define IDS_NAV_HOME                     11112
+#define IDS_NAV_SECTION_INSTALL          11113
+#define IDS_NAV_SECTION_DEVICE           11114
+#define IDS_NAV_SECTION_PERSONAL         11115
+#define IDS_NAV_SUBTITLE                 11116
 // Buttons and labels
 #define IDS_BTN_INSTALL                  12000
 #define IDS_BTN_UPDATE                   12001

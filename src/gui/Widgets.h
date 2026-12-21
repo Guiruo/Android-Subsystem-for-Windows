@@ -15,7 +15,9 @@ namespace WN::Ui {
 // ---------------------------------------------------------------------------
 // Buttons (BS_OWNERDRAW, drawn from the parent's WM_DRAWITEM)
 // ---------------------------------------------------------------------------
-enum class ButtonKind { Standard, Accent, Combo, Expander, Icon };
+// Nav: a row of the main window's navigation pane (gui/Menus.h) - flat, icon and label at the
+// left, filled only under the mouse, when selected, or (accent) while it asks to be pressed.
+enum class ButtonKind { Standard, Accent, Combo, Expander, Icon, Nav };
 
 struct ButtonLook {
     ButtonKind kind = ButtonKind::Standard;
@@ -26,6 +28,8 @@ struct ButtonLook {
     std::optional<D2D1_COLOR_F> iconColor;  // override icon colour when enabled
     std::optional<D2D1_COLOR_F> glowColor;  // active glow tint + border when enabled
     std::optional<D2D1_COLOR_F> iconHotColor;  // icon colour under the mouse, pressed or focused
+    bool selected = false;  // Nav: the pane's selected row (fill and accent bar, as in Settings)
+    bool accent = false;    // Nav: accent fill, for the row that asks to be pressed (an update)
 };
 
 // Shared selection treatment for the apps panel and device picker.
@@ -48,6 +52,7 @@ inline constexpr wchar_t Sync = 0xE895, Repair = 0xE90F, Rocket = 0xF3B3, OpenIn
 inline constexpr wchar_t StatusOk = 0xE930, StatusWarn = 0xE7BA, StatusError = 0xEA39, Info = 0xE946;
 inline constexpr wchar_t Bluetooth = 0xE702, Heart = 0xEB51, HeartFill = 0xEB52;
 inline constexpr wchar_t AllApps = 0xE71D, Search = 0xE721, More = 0xE712, Close = 0xE8BB, Upload = 0xE898;
+inline constexpr wchar_t Home = 0xE80F, Globe = 0xE774, Phone = 0xE717, View = 0xE890;  // the navigation pane
 }  // namespace Icon
 
 // ---------------------------------------------------------------------------

@@ -64,8 +64,8 @@ Result<bool> MainWindow::Create(int showCommand) {
     if (!Graphics::Get().Ready()) return Fail(Graphics::Get().Failure());
 
     m_taskbarCreated = RegisterWindowMessageW(L"TaskbarButtonCreated");
-    m_hwnd = CreateWindowExW(0, kClassName, Config::kAppTitle, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 640,
-                             720, nullptr, nullptr, m_instance, this);
+    m_hwnd = CreateWindowExW(0, kClassName, Config::kAppTitle, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 960,
+                             720, nullptr, nullptr, m_instance, this);  // RestorePlacement sets the real size
     if (!m_hwnd) return Fail(ErrorText(L"CreateWindowExW", GetLastError()));
     RestorePlacement(showCommand);
     Log(Level::Info, Text::Format(IDS_LOG_STARTED, Config::kAppTitle, Config::kAppVersion));
@@ -77,7 +77,7 @@ Result<bool> MainWindow::Create(int showCommand) {
 int MainWindow::Run() {
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        // Alt+letter opens the client-area menu bar (no native menu to do it).
+        // Alt+letter opens a navigation pane menu (no native menu to do it).
         if (msg.message == WM_SYSCHAR && GetAncestor(msg.hwnd, GA_ROOT) == m_hwnd &&
             m_menu.OpenByMnemonic(m_hwnd, static_cast<wchar_t>(msg.wParam)))
             continue;
@@ -111,7 +111,7 @@ void MainWindow::OnCreate() {
     BuildMenus();
     BuildAccelerators();
 
-    // Creation order is the Tab order: source, folder, the main buttons, the log expander, the log.
+    // Creation order is the Tab order (kButtons): the pane's button rows, then the cards'.
     for (const ButtonSpec& b : kButtons) {
         CreateButton(m_hwnd, static_cast<int>(b.id), b.text ? Text::Get(b.text).c_str() : L"");
         m_looks[b.id] = b.look;
@@ -191,16 +191,12 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-        // Wide enough for the menu bar and the buttons on its line ("Apps", "Update app", "Support")
-        // side by side, in every language.
-        const float columns = m_appUpdate.empty() ? 2.0f : 3.0f;
-        // Beside them, the apps panel while it is open, at its narrowest.
-        const float line = m_menu.Bounds().right + m_fonts.F(16) + columns * (ButtonWidth() + m_fonts.F(kGap)) + m_fonts.F(kMargin + kPad) +
-                           (m_apps.IsOpen() ? m_fonts.F(kAppsMinW) : 0);
+        // Wide enough for the navigation pane and the cards beside it; beside them, the apps
+        // panel while it is open, at its narrowest.
+        const float line = m_fonts.F(kNavW + kContentMinW) + (m_apps.IsOpen() ? m_fonts.F(kAppsMinW) : 0);
         // Tall enough for every card's rows, and for the log too while it is open.
         const float height = ContentHeight(false) + (m_logVisible ? kLogMinH + 4 : 0);
-        const LONG least = m_fonts.S(560) + (m_apps.IsOpen() ? m_fonts.S(static_cast<int>(kAppsMinW)) : 0);
-        RECT r{0, 0, std::max<LONG>(least, static_cast<LONG>(std::ceil(line))), static_cast<LONG>(std::ceil(m_fonts.F(height)))};
+        RECT r{0, 0, static_cast<LONG>(std::ceil(line)), static_cast<LONG>(std::ceil(m_fonts.F(height)))};
         AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, m_fonts.dpi());
         info->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
         return 0;
@@ -249,8 +245,11 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (m_menu.SetHot(-1)) InvalidateRect(m_hwnd, nullptr, FALSE);
         return 0;
     case WM_LBUTTONDOWN: {
-        const int index = m_menu.HitTest({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
-        if (index >= 0) m_menu.Open(m_hwnd, index, false);
+        const int row = m_menu.HitTest({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+        if (row >= 0 && m_menu.RowKindOf(static_cast<std::size_t>(row)) == MenuBar::RowKind::Menu)
+            m_menu.Open(m_hwnd, m_menu.RowMenu(static_cast<std::size_t>(row)), false);
+        else if (row >= 0 && m_menu.RowKindOf(static_cast<std::size_t>(row)) == MenuBar::RowKind::Home && m_apps.IsOpen())
+            ToggleApps();  // Home: back to the cards, the apps panel away
         return 0;
     }
     case WM_SYSCOMMAND:
@@ -263,7 +262,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_MENUSELECT:
         m_menu.OnMenuSelect(wParam, lParam);
         return 0;
-    case WM_INITMENUPOPUP:  // every popup (menu bar, source combo, context menus) is updated as it opens
+    case WM_INITMENUPOPUP:  // every popup (pane menus, source combo, context menus) is updated as it opens
         if (reinterpret_cast<HMENU>(wParam) == m_foldersMenu) FillWindowsFolders();
         ApplyMenuState(reinterpret_cast<HMENU>(wParam));
         return 0;
@@ -277,8 +276,13 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (dis.CtlType == ODT_MENU) {
             m_menu.Draw(dis);
         } else if (auto it = m_looks.find(dis.CtlID); it != m_looks.end()) {
-            // "Apps" glows in the palette's green while the panel is open.
-            if (dis.CtlID == CmdApps) it->second.glowColor = m_apps.IsOpen() ? std::optional(Color::AccentText) : std::nullopt;
+            // The pane rows' icon colours follow the theme; "Apps" is the selected row while
+            // the panel is open (Home is, while it is closed).
+            if (dis.CtlID == CmdApps) {
+                it->second.iconColor = NavColor::Apps.Get();
+                it->second.selected = m_apps.IsOpen();
+            }
+            if (dis.CtlID == CmdSupport) it->second.iconColor = NavColor::Support.Get();
             DrawButton(dis, m_fonts, it->second);
         }
         return TRUE;

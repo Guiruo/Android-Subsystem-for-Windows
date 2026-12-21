@@ -119,7 +119,20 @@ void MenuBar::Prepare(HMENU menu) {
     SetMenuInfo(menu, &info);
 }
 
-HMENU MenuBar::AddMenu(std::wstring label) {
+void MenuBar::SetIdentity(std::wstring title, std::wstring subtitle) {
+    m_identityTitle = std::move(title);
+    m_identitySubtitle = std::move(subtitle);
+}
+
+void MenuBar::AddHome(std::wstring label) {
+    m_rows.push_back({RowKind::Home, std::move(label), Icon::Home, NavColor::Home});
+}
+
+void MenuBar::AddSection(std::wstring label) {
+    m_rows.push_back({RowKind::Section, std::move(label)});
+}
+
+HMENU MenuBar::AddMenu(std::wstring label, wchar_t icon, NavIconColor color) {
     wchar_t mnemonic = 0;
     if (const std::size_t amp = label.find(L'&'); amp != std::wstring::npos && amp + 1 < label.size()) {
         mnemonic = static_cast<wchar_t>(std::towlower(label[amp + 1]));
@@ -128,14 +141,25 @@ HMENU MenuBar::AddMenu(std::wstring label) {
     MenuHandle menu(CreatePopupMenu());
     HMENU handle = menu.get();
     Prepare(handle);
-    m_tops.push_back({std::move(label), mnemonic, std::move(menu), {}});
+    const int index = static_cast<int>(m_tops.size());
+    m_rows.push_back({RowKind::Menu, label, icon, color, index});
+    m_tops.push_back({std::move(label), mnemonic, std::move(menu)});
     return handle;
 }
 
+void MenuBar::AddButtonRow(UINT command) {
+    Row row{RowKind::Button, {}};
+    row.command = command;
+    m_rows.push_back(std::move(row));
+}
+
 void MenuBar::Reset() {
-    m_tops.clear();    // menus first: their items point into m_data
+    m_tops.clear();  // menus first: their items point into m_data
+    m_rows.clear();
     m_popups.clear();
     m_data.clear();
+    m_identityTitle.clear();
+    m_identitySubtitle.clear();
     m_hot = m_open = -1;
     m_background.reset(CreateSolidBrush(ToColorRef(Color::Flyout)));  // the theme may have changed
 }
@@ -211,49 +235,105 @@ void MenuBar::Remeasure() {
     for (auto& p : m_popups) touch(p.get());
 }
 
-void MenuBar::Layout(float left, float top, float height) {
-    float x = left;
-    for (auto& t : m_tops) {
-        const float w = TextWidth(m_fonts, Font::Body, t.label) + m_fonts.F(20);
-        t.rect = {x, top, x + w, top + height};
-        x += w + m_fonts.F(2);
+// The pane's metrics, in DIP: an identity block, 40-tall rows with 4 between them, section
+// headings with clear air above them so the sections stand apart as in Windows 11 Settings.
+namespace {
+constexpr float kPanePad = 8;        // rows inset from the pane's edges
+constexpr float kIdentityTop = 16, kIdentityH = 36, kIdentityGap = 12;
+constexpr float kRowH = 40, kRowGap = 4;
+constexpr float kSectionTop = 20, kSectionH = 18, kSectionGap = 6;
+}  // namespace
+
+void MenuBar::Layout(float width, float height) {
+    m_bounds = {0, 0, width, height};
+    const auto& f = m_fonts;
+    float y = f.F(kIdentityTop + kIdentityH + kIdentityGap);
+    bool first = true;  // the Home row follows the identity block directly
+    for (auto& row : m_rows) {
+        if (row.kind == RowKind::Section) {
+            y += f.F(first ? 0 : kSectionTop);
+            row.rect = {f.F(kPanePad), y, width - f.F(kPanePad), y + f.F(kSectionH)};
+            y += f.F(kSectionH + kSectionGap);
+        } else {
+            row.rect = {f.F(kPanePad), y, width - f.F(kPanePad), y + f.F(kRowH)};
+            y += f.F(kRowH + kRowGap);
+        }
+        first = false;
     }
 }
 
-D2D1_RECT_F MenuBar::Bounds() const {
-    if (m_tops.empty()) return {};
-    return {m_tops.front().rect.left, m_tops.front().rect.top, m_tops.back().rect.right, m_tops.back().rect.bottom};
+D2D1_RECT_F MenuBar::ButtonRect(UINT command) const {
+    for (const auto& row : m_rows)
+        if (row.kind == RowKind::Button && row.command == command) return row.rect;
+    return {};
 }
 
-void MenuBar::Paint(Canvas& c) const {
-    for (std::size_t i = 0; i < m_tops.size(); ++i) {
-        const auto& t = m_tops[i];
-        const int index = static_cast<int>(i);
-        if (index == m_open) c.Fill(t.rect, Color::Selected, m_fonts.F(4));
-        else if (index == m_hot) c.Fill(t.rect, Color::Hover, m_fonts.F(4));
-        c.Text(t.label, t.rect, Font::Body, index == m_open || index == m_hot ? Color::Text : Color::Text2, Align::Center);
+const MenuBar::Row* MenuBar::MenuRow(int index) const {
+    for (const auto& row : m_rows)
+        if (row.kind == RowKind::Menu && row.menu == index) return &row;
+    return nullptr;
+}
+
+void MenuBar::Paint(Canvas& c, bool homeSelected) const {
+    const auto& f = m_fonts;
+    // The pane itself: a card layer over the backdrop, parted from the content by one stroke.
+    c.Fill(m_bounds, Color::Card);
+    c.Line({m_bounds.right - f.F(0.5f), m_bounds.top}, {m_bounds.right - f.F(0.5f), m_bounds.bottom}, Color::CardStroke, f.F(1));
+
+    // Identity: an accent tile with a phone, the name and what it is, as Settings shows the user.
+    const float tile = f.F(kIdentityH);
+    const D2D1_RECT_F tileRect{f.F(16), f.F(kIdentityTop), f.F(16) + tile, f.F(kIdentityTop) + tile};
+    c.Fill(tileRect, Color::Accent, f.F(8));
+    c.Text(std::wstring(1, Icon::Phone), tileRect, Font::Icon, Color::OnAccent, Align::Center);
+    const float textLeft = tileRect.right + f.F(12), textRight = m_bounds.right - f.F(12);
+    c.Text(m_identityTitle, {textLeft, tileRect.top, textRight, tileRect.top + f.F(20)}, Font::Strong, Color::Text);
+    c.Text(m_identitySubtitle, {textLeft, tileRect.top + f.F(20), textRight, tileRect.bottom}, Font::Caption, Color::Text2);
+
+    for (std::size_t i = 0; i < m_rows.size(); ++i) {
+        const Row& row = m_rows[i];
+        if (row.kind == RowKind::Button) continue;  // the owner's button draws itself there
+        if (row.kind == RowKind::Section) {
+            c.Text(row.label, {row.rect.left + f.F(8), row.rect.top, row.rect.right, row.rect.bottom}, Font::Label, Color::Text3);
+            continue;
+        }
+        const bool open = row.kind == RowKind::Menu && row.menu == m_open;
+        const bool selected = open || (row.kind == RowKind::Home && homeSelected);
+        if (selected) c.Fill(row.rect, Color::Selected, f.F(6));
+        else if (static_cast<int>(i) == m_hot) c.Fill(row.rect, Color::Hover, f.F(6));
+        if (selected) {  // the accent bar at the row's left, as in Settings
+            const float mid = (row.rect.top + row.rect.bottom) / 2;
+            c.Fill({row.rect.left, mid - f.F(8), row.rect.left + f.F(3), mid + f.F(8)}, Color::Accent, f.F(1.5f));
+        }
+        c.Text(std::wstring(1, row.icon), {row.rect.left + f.F(10), row.rect.top, row.rect.left + f.F(30), row.rect.bottom},
+               Font::Icon, row.color.Get(), Align::Center);
+        c.Text(row.label, {row.rect.left + f.F(40), row.rect.top, row.rect.right - f.F(28), row.rect.bottom}, Font::Body,
+               Color::Text);
+        if (row.kind == RowKind::Menu)
+            c.Text(std::wstring(1, Icon::ChevronRight),
+                   {row.rect.right - f.F(28), row.rect.top, row.rect.right - f.F(8), row.rect.bottom}, Font::IconSmall,
+                   Color::Text3, Align::Center);
     }
 }
 
 int MenuBar::HitTest(POINT p) const {
     const float x = static_cast<float>(p.x), y = static_cast<float>(p.y);
-    for (std::size_t i = 0; i < m_tops.size(); ++i) {
-        const auto& r = m_tops[i].rect;
+    for (std::size_t i = 0; i < m_rows.size(); ++i) {
+        const auto& r = m_rows[i].rect;
         if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return static_cast<int>(i);
     }
     return -1;
 }
 
-bool MenuBar::SetHot(int index) {
-    if (index == m_hot) return false;
-    m_hot = index;
+bool MenuBar::SetHot(int row) {
+    if (row == m_hot) return false;
+    m_hot = row;
     return true;
 }
 
 void MenuBar::Invalidate() const {
     if (!m_owner) return;
-    const D2D1_RECT_F b = Bounds();
-    RECT r{static_cast<LONG>(b.left) - 2, static_cast<LONG>(b.top) - 2, static_cast<LONG>(b.right) + 2, static_cast<LONG>(b.bottom) + 2};
+    const RECT r{static_cast<LONG>(m_bounds.left), static_cast<LONG>(m_bounds.top), static_cast<LONG>(m_bounds.right) + 1,
+                 static_cast<LONG>(m_bounds.bottom)};
     InvalidateRect(m_owner, &r, FALSE);
     UpdateWindow(m_owner);
 }
@@ -264,27 +344,53 @@ LRESULT CALLBACK MenuBar::Filter(int code, WPARAM wParam, LPARAM lParam) {
         const MSG& msg = *reinterpret_cast<const MSG*>(lParam);
         const int count = static_cast<int>(self->m_tops.size());
         const bool inSubmenu = self->m_activePopup && self->m_activePopup != self->m_tops[static_cast<std::size_t>(self->m_open)].menu.get();
-        const bool toSubmenu = msg.wParam == VK_RIGHT && self->m_selectionIsSubmenu;
-        const bool fromSubmenu = msg.wParam == VK_LEFT && inSubmenu;
-        if (msg.message == WM_KEYDOWN && (msg.wParam == VK_LEFT || msg.wParam == VK_RIGHT) && !toSubmenu && !fromSubmenu) {
-            self->m_switchTo = (self->m_open + (msg.wParam == VK_RIGHT ? 1 : count - 1)) % count;
-            self->m_switchByKeyboard = true;
-            EndMenu();
-            return TRUE;
+        if (msg.message == WM_KEYDOWN) {
+            // Left leaves a submenu (Windows does it); at the top level it closes the menu.
+            // Right and Up/Down are the menu's own: into a submenu, and between its items.
+            if (msg.wParam == VK_LEFT && !inSubmenu) {
+                self->m_switchTo = -1;
+                EndMenu();
+                return TRUE;
+            }
+            // Tab / Shift+Tab walk the pane's menus, as on a menu bar.
+            if (msg.wParam == VK_TAB && !inSubmenu) {
+                const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                self->m_switchTo = (self->m_open + (back ? count - 1 : 1)) % count;
+                self->m_switchByKeyboard = true;
+                EndMenu();
+                return TRUE;
+            }
+        }
+        // Alt+mnemonic switches to that menu (or closes it, pressed on the open one).
+        if (msg.message == WM_SYSKEYDOWN && msg.wParam != VK_MENU) {
+            const wchar_t key = static_cast<wchar_t>(std::towlower(static_cast<wchar_t>(msg.wParam)));
+            for (int i = 0; i < count; ++i) {
+                if (self->m_tops[static_cast<std::size_t>(i)].mnemonic != key || !key) continue;
+                self->m_switchTo = i == self->m_open ? -1 : i;
+                self->m_switchByKeyboard = true;
+                EndMenu();
+                return TRUE;
+            }
         }
         if (msg.message == WM_MOUSEMOVE || msg.message == WM_LBUTTONDOWN) {
             if (WindowFromPoint(msg.pt) == self->m_owner) {
                 POINT p = msg.pt;
                 ScreenToClient(self->m_owner, &p);
-                const int index = self->HitTest(p);
-                if (msg.message == WM_MOUSEMOVE && index >= 0 && index != self->m_open) {
-                    self->m_switchTo = index;
+                const int row = self->HitTest(p);
+                const bool menuRow = row >= 0 && self->m_rows[static_cast<std::size_t>(row)].kind == RowKind::Menu;
+                if (msg.message == WM_MOUSEMOVE && menuRow && self->m_rows[static_cast<std::size_t>(row)].menu != self->m_open) {
+                    self->m_switchTo = self->m_rows[static_cast<std::size_t>(row)].menu;
                     self->m_switchByKeyboard = false;
                     EndMenu();
                     return TRUE;
                 }
-                if (msg.message == WM_LBUTTONDOWN && index == self->m_open) {
-                    self->m_switchTo = -1;  // clicking the open menu's title closes it
+                if (msg.message == WM_LBUTTONDOWN && row >= 0) {
+                    // Clicking the open menu's row closes it; another menu row was already
+                    // switched to by the move, and Home or a heading just closes the menu.
+                    self->m_switchTo = menuRow && self->m_rows[static_cast<std::size_t>(row)].menu != self->m_open
+                                           ? self->m_rows[static_cast<std::size_t>(row)].menu
+                                           : -1;
+                    self->m_switchByKeyboard = false;
                     EndMenu();
                     return TRUE;
                 }
@@ -305,10 +411,16 @@ void MenuBar::Open(HWND owner, int index, bool keyboard) {
         m_selectionIsSubmenu = false;
         Invalidate();
         const auto& t = m_tops[static_cast<std::size_t>(index)];
-        POINT topLeft{static_cast<LONG>(t.rect.left), static_cast<LONG>(t.rect.top)};
-        POINT bottomRight{static_cast<LONG>(t.rect.right), static_cast<LONG>(t.rect.bottom)};
+        const Row* row = MenuRow(index);
+        const D2D1_RECT_F rect = row ? row->rect : m_bounds;
+        // Beside the pane, level with the row; the row is excluded, so a menu that does not fit
+        // below (Help, near the pane's foot) opens upward instead of covering its row.
+        POINT topLeft{static_cast<LONG>(rect.left), static_cast<LONG>(rect.top)};
+        POINT bottomRight{static_cast<LONG>(rect.right), static_cast<LONG>(rect.bottom)};
+        POINT paneEdge{static_cast<LONG>(m_bounds.right), static_cast<LONG>(rect.top)};
         ClientToScreen(owner, &topLeft);
         ClientToScreen(owner, &bottomRight);
+        ClientToScreen(owner, &paneEdge);
         TPMPARAMS params{sizeof params, {topLeft.x, topLeft.y, bottomRight.x, bottomRight.y}};
         if (keyboard) PostMessageW(owner, WM_KEYDOWN, VK_DOWN, 0);  // highlight the first item
         g_tracking = this;
@@ -316,7 +428,7 @@ void MenuBar::Open(HWND owner, int index, bool keyboard) {
             const HookHandle hook(SetWindowsHookExW(WH_MSGFILTER, Filter, nullptr, GetCurrentThreadId()));
             const HookHandle frames(SetWindowsHookExW(WH_CALLWNDPROC, WatchMenus, nullptr, GetCurrentThreadId()));
             command = static_cast<UINT>(TrackPopupMenuEx(t.menu.get(), TPM_LEFTALIGN | TPM_TOPALIGN | TPM_VERTICAL | TPM_RETURNCMD,
-                                                         topLeft.x, bottomRight.y, owner, &params));
+                                                         paneEdge.x, paneEdge.y, owner, &params));
         }
         g_tracking = nullptr;
         if (command) break;

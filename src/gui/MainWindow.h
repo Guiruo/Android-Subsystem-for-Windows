@@ -1,5 +1,7 @@
 // WSA-Next © 2026 Marek Wesołowski - wesmar
 // Main window: compact, Per-Monitor-V2 aware, Mica backdrop, every action also in the menus.
+// A Windows 11 Settings-style navigation pane down the left (gui/Menus.h) holds Home and the
+// sections; beside it the Home page:
 //
 //   Release card     what the source offers, the install folder, progress and the main buttons
 //   This PC          Windows version, Virtual Machine Platform, developer mode, the WSA package
@@ -78,7 +80,7 @@ private:
     void FitApps(bool open);                           // the window grows for the apps panel, or shrinks back
     void SavePlacement();
 
-    // Menus (MainWindowMenus.cpp)
+    // The navigation pane's menus (MainWindowMenus.cpp)
     void BuildMenus();
     void BuildAccelerators();
     void ApplyMenuState(HMENU menu) const;
@@ -209,7 +211,7 @@ private:
     int m_spokenTenth = -1, m_spokenPercent = -1;
 
     // Layout (client pixels)
-    D2D1_RECT_F m_releaseCard{}, m_systemCard{}, m_componentsCard{}, m_logCard{};
+    D2D1_RECT_F m_pageTitleRect{}, m_releaseCard{}, m_systemCard{}, m_componentsCard{}, m_logCard{};
     D2D1_RECT_F m_titleRect{}, m_metaRect{}, m_rowSource{}, m_rowFolder{}, m_rowDownload{}, m_progressRect{}, m_statusRect{};
     float m_registerWidth = 0;  // the Google Play row's button, so its value text stops before it
     float m_labelWidth = 0;

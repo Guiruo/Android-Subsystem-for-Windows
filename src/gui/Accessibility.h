@@ -1,7 +1,7 @@
 // WSA-Next © 2026 Marek Wesołowski - wesmar
 // Screen readers (Narrator, NVDA, JAWS) through UI Automation. What the windows draw themselves with
 // Direct2D - the cards, the progress, the status line, the log, the apps panel, the dialogs' texts,
-// the menu bar - is invisible to them otherwise. A window describes what it shows as a list of
+// the navigation pane - is invisible to them otherwise. A window describes what it shows as a list of
 // elements (Access::Content); Access::Window turns that into UI Automation providers, answers
 // WM_GETOBJECT and raises the events.
 //

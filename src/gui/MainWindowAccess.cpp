@@ -15,9 +15,9 @@ namespace {
 
 // Element ids. The window's child windows (the buttons, the log, the apps panel): kChild + control id.
 enum : int {
-    kMenuBar = 1, kRelease, kTitle, kInstalled, kMeta, kFolder, kDownload, kProgress, kStatus,
+    kNav = 1, kHome, kPageTitle, kRelease, kTitle, kInstalled, kMeta, kFolder, kDownload, kProgress, kStatus,
     kSystem, kSystemHeading, kComponents, kComponentsHeading, kComponentList, kComponentsEmpty,
-    kMenuFirst = 100, kSystemRowFirst = 200, kComponentFirst = 300, kChild = 10000,
+    kSectionFirst = 50, kMenuFirst = 100, kSystemRowFirst = 200, kComponentFirst = 300, kChild = 10000,
 };
 
 RECT Round(const D2D1_RECT_F& r) { return {std::lround(r.left), std::lround(r.top), std::lround(r.right), std::lround(r.bottom)}; }
@@ -52,23 +52,47 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
         out.push_back(std::move(e));
     };
 
-    // The menu bar and the buttons on its line, left to right; the apps panel (beside the cards, at
-    // the right) right after "Apps", which opens it.
-    add(kMenuBar, 0, Access::Role::MenuBar, Config::kAppTitle, m_menu.Bounds());
-    for (std::size_t i = 0; i < m_menu.MenuCount(); ++i) {
-        auto& item = add(kMenuFirst + static_cast<int>(i), kMenuBar, Access::Role::MenuItem, m_menu.MenuLabel(i), m_menu.MenuRect(i));
-        if (const wchar_t key = m_menu.MenuMnemonic(i)) item.accessKey = std::format(L"Alt+{}", static_cast<wchar_t>(std::towupper(key)));
-        item.invoke = true;
-        item.expanded = m_menu.OpenMenu() == static_cast<int>(i);
+    // The navigation pane, in visual order: Home, each section heading, its menu rows and
+    // button rows; the apps panel (beside the cards, at the right) right after "Apps", which
+    // opens it.
+    add(kNav, 0, Access::Role::Group, Config::kAppTitle, m_menu.Bounds());
+    int section = 0;
+    for (std::size_t i = 0; i < m_menu.RowCount(); ++i) {
+        switch (m_menu.RowKindOf(i)) {
+        case MenuBar::RowKind::Home: {
+            auto& item = add(kHome, kNav, Access::Role::Button, m_menu.RowLabel(i), m_menu.RowRect(i));
+            item.invoke = true;
+            item.selectable = true;
+            item.selected = !m_apps.IsOpen();
+            break;
+        }
+        case MenuBar::RowKind::Section:
+            add(kSectionFirst + section++, kNav, Access::Role::Heading, m_menu.RowLabel(i), m_menu.RowRect(i)).level = 2;
+            break;
+        case MenuBar::RowKind::Menu: {
+            const int menu = m_menu.RowMenu(i);
+            auto& item = add(kMenuFirst + menu, kNav, Access::Role::MenuItem, m_menu.RowLabel(i), m_menu.RowRect(i));
+            if (const wchar_t key = m_menu.MenuMnemonic(static_cast<std::size_t>(menu)))
+                item.accessKey = std::format(L"Alt+{}", static_cast<wchar_t>(std::towupper(key)));
+            item.invoke = true;
+            item.expanded = m_menu.OpenMenu() == menu;
+            break;
+        }
+        case MenuBar::RowKind::Button: {
+            const UINT command = m_menu.RowCommand(i);
+            child(kNav, static_cast<int>(command));
+            if (command == CmdApps) child(0, kIdApps);
+            break;
+        }
+        }
     }
-    child(0, CmdApps);
-    child(0, kIdApps);
-    child(0, CmdUpdateApp);
-    child(0, CmdSupport);
+
+    // The Home page's title, then its cards.
+    add(kPageTitle, 0, Access::Role::Heading, Text::Get(IDS_NAV_HOME), m_pageTitleRect).level = 1;
 
     // The release card
     add(kRelease, 0, Access::Role::Group, Text::Get(IDS_CARD_RELEASE), m_releaseCard);
-    add(kTitle, kRelease, Access::Role::Heading, Text::Get(IDS_CARD_RELEASE), m_titleRect).level = 1;
+    add(kTitle, kRelease, Access::Role::Heading, Text::Get(IDS_CARD_RELEASE), m_titleRect).level = 2;
     add(kInstalled, kRelease, Access::Role::Text, InstalledText(), m_titleRect);
     add(kMeta, kRelease, Access::Role::Text, MetaText(), m_metaRect);
     child(kRelease, CmdSourceMenu);
@@ -126,7 +150,9 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
 }
 
 void MainWindow::AccessAction(int id, Access::Action action, const std::wstring&) {
-    // A menu on the bar opens as with Alt and its letter (with its first item highlighted).
+    // Home, as clicked: the apps panel away, back to the cards.
+    if (id == kHome && action == Access::Action::Invoke && m_apps.IsOpen()) ToggleApps();
+    // A menu in the pane opens as with Alt and its letter (with its first item highlighted).
     const int menu = id - kMenuFirst;
     if (menu >= 0 && menu < static_cast<int>(m_menu.MenuCount()) && (action == Access::Action::Invoke || action == Access::Action::Expand))
         m_menu.Open(m_hwnd, menu, true);

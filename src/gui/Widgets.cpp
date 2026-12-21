@@ -165,6 +165,20 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
         case ButtonKind::Icon:
             if (hot || pressed) c.Fill(r, pressed ? Color::ControlPressed : Color::Hover, radius);
             break;
+        case ButtonKind::Nav: {
+            const float navRadius = f.F(6);
+            if (look.accent && !disabled) {
+                c.Fill(r, pressed ? Color::AccentPressed : hot ? Color::AccentHot : Color::Accent, navRadius);
+                fg = pressed ? Color::OnAccentPressed : Color::OnAccent;
+            } else if (look.selected) {
+                c.Fill(r, Color::Selected, navRadius);
+                const float mid = (r.top + r.bottom) / 2;
+                c.Fill({r.left, mid - f.F(8), r.left + f.F(3), mid + f.F(8)}, Color::Accent, f.F(1.5f));
+            } else if (hot || pressed) {
+                c.Fill(r, pressed ? Color::ControlPressed : Color::Hover, navRadius);
+            }
+            break;
+        }
         default:
             if (!disabled && look.glowColor) {
                 const D2D1_COLOR_F& gl = *look.glowColor;
@@ -195,6 +209,18 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
                 c.Fill(b, Mix(Color::Accent, 0.9f), (b.bottom - b.top) / 2);
                 c.Text(look.badge, b, Font::Label, Color::OnAccent, Align::Center);
             }
+        } else if (look.kind == ButtonKind::Nav) {
+            // Icon and label at the left, in the pane rows' columns (gui/Menus.cpp Paint).
+            if (look.icon) {
+                const D2D1_COLOR_F iconFg = disabled                                          ? fg
+                                            : look.accent                                     ? fg
+                                            : look.iconHotColor && (hot || pressed || focus) ? *look.iconHotColor
+                                            : look.iconColor                                  ? *look.iconColor
+                                                                                              : Color::Text2;
+                c.Text(std::wstring(1, look.icon), {r.left + f.F(10), r.top, r.left + f.F(30), r.bottom}, Font::Icon, iconFg,
+                       Align::Center);
+            }
+            c.Text(text, {r.left + f.F(40), r.top, r.right - f.F(12), r.bottom}, Font::Body, fg);
         } else if (look.kind == ButtonKind::Icon) {
             c.Text(std::wstring(1, look.icon), r, Font::Icon, fg, Align::Center);
         } else {
@@ -213,7 +239,7 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
             }
             c.Text(text, {x, r.top, x + tw + 1, r.bottom}, Font::Body, fg);
         }
-        if (focus) c.Stroke(r, Color::Text, radius, f.F(1.5f));
+        if (focus) c.Stroke(r, Color::Text, look.kind == ButtonKind::Nav ? f.F(6) : radius, f.F(1.5f));
     });
 }
 

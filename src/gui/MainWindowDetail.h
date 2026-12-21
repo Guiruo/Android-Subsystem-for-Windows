@@ -48,8 +48,8 @@ enum Command : UINT {
     CmdAndroidFiles,     // Android > Android files (com.android.documentsui, D#103)
     CmdRegister,  // Google Play registration: Android > menu and the button in the "This PC" card
     CmdRefreshGooglePlay,
-    CmdSupport,   // the "Support" button on the menu bar's line
-    CmdUpdateApp,    // Help > Update WSA-Next, and the button left of "Support" while a newer one is out
+    CmdSupport,   // the "Donate" row of the navigation pane
+    CmdUpdateApp,    // Help > Update WSA-Next, and its pane row while a newer one is out
     CmdUpdateCheck,  // Help > Check for updates automatically (the background host's look, core/Update.h)
     CmdElevationMagisk,  // Android > Magisk: root for apps through the official Magisk (core/Magisk.h)
     CmdElevationKernelSu,  // Android > KernelSU-Next: root for apps through KernelSU-Next (core/KernelSu.h)
@@ -175,6 +175,13 @@ struct ButtonSpec {
     ButtonLook look;
 };
 inline const ButtonSpec kButtons[] = {
+    // The navigation pane's button rows first, in the order they stand there, which is the Tab
+    // order: Apps under "Android and devices", Donate and Update app under "Appearance and
+    // support". Their icon colours and the Apps row's selected state are set as they are drawn
+    // (the palette follows the theme). Update app shows only while a newer WSA-Next is out.
+    {CmdApps, IDS_BTN_APPS, {ButtonKind::Nav, Icon::AllApps}},
+    {CmdSupport, IDS_BTN_SUPPORT, {ButtonKind::Nav, Icon::HeartFill}},
+    {CmdUpdateApp, IDS_BTN_APP_UPDATE, {ButtonKind::Nav, Icon::Sync, true, false, {}, {}, {}, {}, false, true}},
     {CmdSourceMenu, 0, {ButtonKind::Combo}},
     {CmdChangeFolder, IDS_BTN_CHANGE, {ButtonKind::Standard, Icon::Folder}},
     {CmdBtToggle, IDS_SYS_BLUETOOTH, {ButtonKind::Standard, Icon::Bluetooth, true, false, {}, Color::Bluetooth}},
@@ -183,14 +190,6 @@ inline const ButtonSpec kButtons[] = {
     {CmdInstall, IDS_BTN_INSTALL, {ButtonKind::Accent, Icon::Download}},
     {CmdRegister, IDS_BTN_REGISTER, {ButtonKind::Standard, Icon::OpenInNew}},  // in the "This PC" card
     {CmdExpand, IDS_BTN_LOG, {ButtonKind::Expander, 0, false}},
-    // On the menu bar's line, in the order they stand there (left to right), which is the Tab order.
-    // The apps panel; glows while the panel is open.
-    {CmdApps, IDS_BTN_APPS, {ButtonKind::Standard, Icon::AllApps, false}},
-    // Shown only while a newer WSA-Next is out: left of "Support".
-    {CmdUpdateApp, IDS_BTN_APP_UPDATE, {ButtonKind::Accent, Icon::Sync}},
-    // Last; on the window background, a quiet button: its heart is grey like the other icons and
-    // turns sponsor pink only under the mouse (green stays for actions and status).
-    {CmdSupport, IDS_BTN_SUPPORT, {ButtonKind::Standard, Icon::HeartFill, false, false, {}, {}, {}, Color::Support}},
 };
 
 // Layout, in DIP (scaled with the window DPI). Fluent metrics: 16 window margin and card
@@ -198,7 +197,11 @@ inline const ButtonSpec kButtons[] = {
 inline constexpr float kMargin = 16, kPad = 16, kButtonW = 120, kButtonH = 32, kRowH = 26, kGap = 8;
 // The apps panel beside the cards: this share of the window's width, within these bounds.
 inline constexpr float kAppsShare = 0.31f, kAppsMinW = 320, kAppsMaxW = 440;
-inline constexpr float kBarH = 28, kLogH = 180, kRadius = 8;
+inline constexpr float kLogH = 180, kRadius = 8;
+// The navigation pane at the left and the content beside it: the page title at the content's
+// top, the cards below it. The content keeps the width the whole window used to have.
+inline constexpr float kNavW = 240, kContentMinW = 600;
+inline constexpr float kPageTitleTop = 16, kPageTitleH = 32, kPageTitleGap = 8;
 inline constexpr float kLogMinH = 110;  // the log's height in the smallest window that shows it
 // Inside the cards.
 inline constexpr float kTitleH = 30, kMetaH = 20, kHeaderH = 22, kSystemRowH = 40, kComponentRowH = 24;
