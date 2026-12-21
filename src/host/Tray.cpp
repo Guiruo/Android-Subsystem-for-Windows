@@ -11,6 +11,7 @@
 #include "install/Privacy.h"
 #include "resources/resource.h"
 #include "support/Browser.h"
+#include "support/Config.h"
 #include "support/HostEvents.h"
 #include "support/Settings.h"
 #include "support/Text.h"
@@ -139,7 +140,7 @@ void Tray::Run() {
     wc.lpszClassName = kClass;
     RegisterClassExW(&wc);  // a second icon in the same process finds it registered
     // A hidden top-level window (a message-only one would miss "TaskbarCreated", a broadcast).
-    m_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"WSA-Next", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
+    m_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, Config::kAppTitle, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
     if (!m_hwnd) return;
     // Elevated process, Explorer at medium integrity: let its messages for the icon through.
     m_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -232,7 +233,7 @@ void Tray::AddIcon() {
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.uCallbackMessage = kTrayMessage;
     LoadIconMetric(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP), LIM_SMALL, &data.hIcon);
-    Copy(data.szTip, L"WSA-Next");
+    Copy(data.szTip, Config::kAppTitle);
     Shell_NotifyIconW(NIM_DELETE, &data);  // a leftover of an earlier instance
     Shell_NotifyIconW(NIM_ADD, &data);
     data.uVersion = NOTIFYICON_VERSION_4;
@@ -277,7 +278,7 @@ void Tray::Refresh() {
     const bool android = Guest::FindWsaVm().has_value();
     const UINT bluetooth = !BluetoothEnabled() ? IDS_TRAY_BT_OFF : Bt::AndroidConnected() ? IDS_TRAY_BT_CONNECTED : IDS_TRAY_BT_ON;
     const Core::Update::Pending pending = Core::Update::Available(Core::Update::SavedFolder());
-    std::wstring tip = L"WSA-Next\n";
+    std::wstring tip = std::wstring(Config::kAppTitle) + L"\n";
     if (!pending.app.empty()) tip += Text::Format(IDS_TRAY_APP_AVAILABLE, pending.app) + L"\n";
     if (!pending.release.empty()) tip += Text::Format(IDS_TRAY_RELEASE_AVAILABLE, pending.release) + L"\n";
     tip += Text::Get(android ? IDS_TRAY_ANDROID_ON : IDS_TRAY_ANDROID_OFF) + L"\n" + Text::Get(bluetooth) + L"\n" +
