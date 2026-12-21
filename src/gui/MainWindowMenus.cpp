@@ -204,7 +204,6 @@ void MainWindow::BuildMenus() {
     item(help, CmdHelpCli, IDS_MI_HELP_CLI, L"F1");
     item(help, CmdAbout, IDS_MI_ABOUT);
 
-    m.AddButtonRow(CmdSupport);
     m.AddButtonRow(CmdUpdateApp);  // shown only while a newer WSA-Next is out (Layout)
 
     m_logMenu = m.CreatePopup();

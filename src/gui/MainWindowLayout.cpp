@@ -77,7 +77,6 @@ void MainWindow::Layout() {
     const float navW = f.F(kNavW);
     m_menu.Layout(navW, H);
     place(CmdApps, m_menu.ButtonRect(CmdApps));
-    place(CmdSupport, m_menu.ButtonRect(CmdSupport));
     place(CmdUpdateApp, m_menu.ButtonRect(CmdUpdateApp));
     ShowWindow(GetDlgItem(m_hwnd, CmdUpdateApp), m_appUpdate.empty() ? SW_HIDE : SW_SHOWNA);
 

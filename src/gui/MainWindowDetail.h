@@ -48,7 +48,7 @@ enum Command : UINT {
     CmdAndroidFiles,     // Android > Android files (com.android.documentsui, D#103)
     CmdRegister,  // Google Play registration: Android > menu and the button in the "This PC" card
     CmdRefreshGooglePlay,
-    CmdSupport,   // the "Donate" row of the navigation pane
+    CmdSupport,   // unused: the upstream "Donate" row was removed from the pane
     CmdUpdateApp,    // Help > Update WSA-Next, and its pane row while a newer one is out
     CmdUpdateCheck,  // Help > Check for updates automatically (the background host's look, core/Update.h)
     CmdElevationMagisk,  // Android > Magisk: root for apps through the official Magisk (core/Magisk.h)
@@ -176,12 +176,10 @@ struct ButtonSpec {
 };
 inline const ButtonSpec kButtons[] = {
     // The navigation pane's button rows first, in the order they stand there, which is the Tab
-    // order: Apps under "Android and devices", Donate and Update app under "Appearance and
-    // support". Their icons stand monochrome in the text colour, as the pane's other rows;
+    // order: Apps under "Android and devices", Update app under "Appearance and support". Their icons stand monochrome in the text colour, as the pane's other rows;
     // the Apps row's selected state is set as it is drawn. Update app shows only while a
     // newer WSA-Next is out.
     {CmdApps, IDS_BTN_APPS, {ButtonKind::Nav, Icon::AllApps}},
-    {CmdSupport, IDS_BTN_SUPPORT, {ButtonKind::Nav, Icon::HeartFill}},
     {CmdUpdateApp, IDS_BTN_APP_UPDATE, {ButtonKind::Nav, Icon::Sync, true, false, {}, {}, {}, {}, false, true}},
     {CmdSourceMenu, 0, {ButtonKind::Combo}},
     {CmdChangeFolder, IDS_BTN_CHANGE, {ButtonKind::Standard, Icon::Folder}},
