@@ -292,6 +292,9 @@ void MainWindow::UpdateControls() {
             InvalidateRect(GetDlgItem(m_hwnd, CmdBtToggle), nullptr, FALSE);
         }
     }
+    // A menu page standing open follows: a refresh, a job, Bluetooth or an app update
+    // appearing changes what its rows may do and what their switches say.
+    if (PageMenu(m_page) >= 0) RebuildPage();
 }
 
 void MainWindow::SetStatus(Level level, std::wstring text, bool announce) {

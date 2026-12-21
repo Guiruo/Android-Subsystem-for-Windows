@@ -81,7 +81,7 @@ bool RefreshTheme();
 
 COLORREF ToColorRef(D2D1_COLOR_F c);  // opaque colours only
 
-enum class Font : std::size_t { Body, Strong, Caption, Label, Mono, Icon, IconSmall, Title, Count };
+enum class Font : std::size_t { Body, Strong, Caption, Label, Mono, Icon, IconSmall, IconLarge, Title, Count };
 
 // DirectWrite formats for one DPI. Sizes are in physical pixels (render targets run at 96 DPI).
 class Fonts {
@@ -160,6 +160,8 @@ public:
     void Stroke(const D2D1_RECT_F& r, D2D1_COLOR_F c, float radius = 0, float width = 1);
     void Line(D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_COLOR_F c, float width = 1);
     void Circle(D2D1_POINT_2F center, float radius, D2D1_COLOR_F c);
+    // A decoded picture (premultiplied BGRA, as WIC gives it) drawn into `r`.
+    void Bitmap(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r);
     // Single line, vertically centred, ellipsis when it does not fit.
     void Text(std::wstring_view text, const D2D1_RECT_F& r, Font font, D2D1_COLOR_F c, Align align = Align::Left);
     // Wrapped paragraph from the top of `r`; returns the height used.

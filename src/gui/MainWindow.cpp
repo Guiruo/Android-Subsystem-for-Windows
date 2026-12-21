@@ -77,10 +77,24 @@ Result<bool> MainWindow::Create(int showCommand) {
 int MainWindow::Run() {
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        // Alt+letter opens a navigation pane menu (no native menu to do it).
-        if (msg.message == WM_SYSCHAR && GetAncestor(msg.hwnd, GA_ROOT) == m_hwnd &&
-            m_menu.OpenByMnemonic(m_hwnd, static_cast<wchar_t>(msg.wParam)))
-            continue;
+        // Alt+letter goes to that navigation row's page (no native menu to do it).
+        if (msg.message == WM_SYSCHAR && GetAncestor(msg.hwnd, GA_ROOT) == m_hwnd) {
+            if (const int menu = m_menu.MenuByMnemonic(static_cast<wchar_t>(msg.wParam)); menu >= 0) {
+                ShowPage(MenuPage(menu), true);
+                continue;
+            }
+        }
+        // The page rows' keyboard, before the dialog manager turns arrows and Enter into
+        // control navigation: it is the window itself that has the focus there.
+        if (msg.message == WM_KEYDOWN && GetFocus() == m_hwnd && PageMenu(m_page) >= 0) {
+            switch (msg.wParam) {
+            case VK_UP: case VK_DOWN: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+            case VK_RETURN: case VK_SPACE:
+                SendMessageW(m_hwnd, WM_KEYDOWN, msg.wParam, msg.lParam);
+                continue;
+            default: break;
+            }
+        }
         if (m_accel && TranslateAcceleratorW(m_hwnd, m_accel.get(), &msg)) continue;
         if (IsDialogMessageW(m_hwnd, &msg)) continue;
         TranslateMessage(&msg);
@@ -167,8 +181,8 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     // The keyboard goes back where it was when the window was left (a dialog, another program),
     // before screen readers are told that the window itself has it.
-    if (message == WM_SETFOCUS && m_focusBefore && IsChild(m_hwnd, m_focusBefore) && IsWindowVisible(m_focusBefore) &&
-        IsWindowEnabled(m_focusBefore)) {
+    if (message == WM_SETFOCUS && !m_pageFocus && m_focusBefore && IsChild(m_hwnd, m_focusBefore) &&
+        IsWindowVisible(m_focusBefore) && IsWindowEnabled(m_focusBefore)) {
         SetFocus(m_focusBefore);
         return 0;
     }
@@ -191,9 +205,9 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-        // Wide enough for the navigation pane and the cards beside it; beside them, the apps
-        // panel while it is open, at its narrowest.
-        const float line = m_fonts.F(kNavW + kContentMinW) + (m_apps.IsOpen() ? m_fonts.F(kAppsMinW) : 0);
+        // Wide enough for the navigation pane and the page beside it (the Apps page included:
+        // the panel fills the page, the window does not grow for it).
+        const float line = m_fonts.F(kNavW + kContentMinW);
         // Tall enough for every card's rows, and for the log too while it is open.
         const float height = ContentHeight(false) + (m_logVisible ? kLogMinH + 4 : 0);
         RECT r{0, 0, static_cast<LONG>(std::ceil(line)), static_cast<LONG>(std::ceil(m_fonts.F(height)))};
@@ -237,31 +251,99 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             TRACKMOUSEEVENT tme{sizeof tme, TME_LEAVE, m_hwnd, 0};
             m_trackingMouse = TrackMouseEvent(&tme) != FALSE;
         }
-        if (m_menu.SetHot(m_menu.HitTest({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)}))) InvalidateRect(m_hwnd, nullptr, FALSE);
+        const POINT at{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        bool repaint = m_menu.SetHot(m_menu.HitTest(at));
+        if (PageMenu(m_page) >= 0) {
+            const RECT area{static_cast<LONG>(m_pageRect.left), static_cast<LONG>(m_pageRect.top),
+                            static_cast<LONG>(m_pageRect.right), static_cast<LONG>(m_pageRect.bottom)};
+            if (m_pageScroll.dragging) repaint = m_pageScroll.MouseMove(at, area, m_fonts) || repaint;
+            else repaint = m_pageScroll.MouseMove(at, area, m_fonts) || repaint;  // the thumb's hover
+            const int hot = PageRowAt(at);
+            if (hot != m_pageHot) {
+                m_pageHot = hot;
+                repaint = true;
+            }
+        }
+        if (repaint) InvalidateRect(m_hwnd, nullptr, FALSE);
         return 0;
     }
     case WM_MOUSELEAVE:
         m_trackingMouse = false;
-        if (m_menu.SetHot(-1)) InvalidateRect(m_hwnd, nullptr, FALSE);
+        if (m_menu.SetHot(-1) || m_pageHot != -1) {
+            m_pageHot = -1;
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        }
         return 0;
     case WM_LBUTTONDOWN: {
-        const int row = m_menu.HitTest({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+        const POINT at{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        const int row = m_menu.HitTest(at);
         if (row >= 0 && m_menu.RowKindOf(static_cast<std::size_t>(row)) == MenuBar::RowKind::Menu)
-            m_menu.Open(m_hwnd, m_menu.RowMenu(static_cast<std::size_t>(row)), false);
-        else if (row >= 0 && m_menu.RowKindOf(static_cast<std::size_t>(row)) == MenuBar::RowKind::Home && m_apps.IsOpen())
-            ToggleApps();  // Home: back to the cards, the apps panel away
+            ShowPage(MenuPage(m_menu.RowMenu(static_cast<std::size_t>(row))), true);
+        else if (row >= 0 && m_menu.RowKindOf(static_cast<std::size_t>(row)) == MenuBar::RowKind::Home)
+            ShowPage(Page::Home, true);
+        else if (PageMenu(m_page) >= 0) {
+            const RECT area{static_cast<LONG>(m_pageRect.left), static_cast<LONG>(m_pageRect.top),
+                            static_cast<LONG>(m_pageRect.right), static_cast<LONG>(m_pageRect.bottom)};
+            if (m_pageScroll.MouseDown(at, area, m_fonts)) {
+                m_pageMouseDown = true;
+                SetCapture(m_hwnd);
+                InvalidateRect(m_hwnd, nullptr, FALSE);
+            } else if (const int pageRow = PageRowAt(at); pageRow >= 0) {
+                m_pageFocus = true;
+                SetFocus(m_hwnd);
+                ActivatePageRow(pageRow);
+            }
+        }
         return 0;
     }
+    case WM_LBUTTONUP:
+        if (m_pageMouseDown) {
+            m_pageMouseDown = false;
+            m_pageScroll.dragging = false;
+            ReleaseCapture();
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        }
+        return 0;
+    case WM_MOUSEWHEEL: {
+        if (PageMenu(m_page) < 0) break;
+        POINT at{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};  // screen coordinates here
+        ScreenToClient(m_hwnd, &at);
+        const float x = static_cast<float>(at.x), y = static_cast<float>(at.y);
+        if (x >= m_pageRect.left && x < m_pageRect.right && y >= m_pageRect.top && y < m_pageRect.bottom &&
+            m_pageScroll.Wheel(GET_WHEEL_DELTA_WPARAM(wParam), WheelStep(m_fonts, m_fonts.F(52))))
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        return 0;
+    }
+    case WM_KILLFOCUS:
+        // The keyboard went to a control of the window (Tab): the page rows no longer have it.
+        if (wParam && IsChild(m_hwnd, reinterpret_cast<HWND>(wParam))) m_pageFocus = false;
+        break;
+    case WM_KEYDOWN:
+        if (PageMenu(m_page) >= 0 && m_pageFocus) {
+            switch (wParam) {
+            case VK_UP: MovePageSelection(-1, false); return 0;
+            case VK_DOWN: MovePageSelection(1, false); return 0;
+            case VK_PRIOR: MovePageSelection(-1, true); return 0;
+            case VK_NEXT: MovePageSelection(1, true); return 0;
+            case VK_HOME: MovePageSelection(-100000, false); return 0;
+            case VK_END: MovePageSelection(100000, false); return 0;
+            case VK_RETURN: case VK_SPACE: ActivatePageRow(m_pageSelected); return 0;
+            default: break;
+            }
+        }
+        break;
     case WM_SYSCOMMAND:
-        if ((wParam & 0xFFF0) == SC_KEYMENU && lParam == 0) {  // Alt alone or F10
-            m_menu.Open(m_hwnd, 0, true);
+        if ((wParam & 0xFFF0) == SC_KEYMENU && lParam == 0) {  // Alt alone or F10: the File page
+            ShowPage(Page::File, true);
             return 0;
         }
-        if ((wParam & 0xFFF0) == SC_KEYMENU && lParam != L' ' && m_menu.OpenByMnemonic(m_hwnd, static_cast<wchar_t>(lParam))) return 0;
+        if ((wParam & 0xFFF0) == SC_KEYMENU && lParam != L' ') {
+            if (const int menu = m_menu.MenuByMnemonic(static_cast<wchar_t>(lParam)); menu >= 0) {
+                ShowPage(MenuPage(menu), true);
+                return 0;
+            }
+        }
         break;
-    case WM_MENUSELECT:
-        m_menu.OnMenuSelect(wParam, lParam);
-        return 0;
     case WM_INITMENUPOPUP:  // every popup (pane menus, source combo, context menus) is updated as it opens
         if (reinterpret_cast<HMENU>(wParam) == m_foldersMenu) FillWindowsFolders();
         ApplyMenuState(reinterpret_cast<HMENU>(wParam));
@@ -277,10 +359,10 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             m_menu.Draw(dis);
         } else if (auto it = m_looks.find(dis.CtlID); it != m_looks.end()) {
             // The pane rows' icon colours follow the theme; "Apps" is the selected row while
-            // the panel is open (Home is, while it is closed).
+            // its page is showing.
             if (dis.CtlID == CmdApps) {
                 it->second.iconColor = NavColor::Apps.Get();
-                it->second.selected = m_apps.IsOpen();
+                it->second.selected = m_page == Page::Apps;
             }
             if (dis.CtlID == CmdSupport) it->second.iconColor = NavColor::Support.Get();
             DrawButton(dis, m_fonts, it->second);
@@ -310,8 +392,10 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         // dialog is a process of its own) or Android started.
         if (LOWORD(wParam) != WA_INACTIVE) {
             UpdateBluetoothRunning();
-            if (m_apps.IsOpen()) m_apps.Reload();
+            if (m_page == Page::Apps) m_apps.Reload();
+            else if (PageMenu(m_page) >= 0) RebuildPage();  // a setting may have changed outside
         } else if (HWND focus = GetFocus(); focus && IsChild(m_hwnd, focus)) {
+            m_pageFocus = false;  // the keyboard was on a control, not on the page rows
             m_focusBefore = focus;  // WM_SETFOCUS returns it there
         }
         return DefWindowProcW(m_hwnd, message, wParam, lParam);

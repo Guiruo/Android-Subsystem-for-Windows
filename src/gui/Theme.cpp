@@ -155,6 +155,7 @@ void Fonts::Create(UINT dpi) {
         {Font::Mono, mono, 11.5f, DWRITE_FONT_WEIGHT_NORMAL},
         {Font::Icon, icons, 13.0f, DWRITE_FONT_WEIGHT_NORMAL},
         {Font::IconSmall, icons, 10.0f, DWRITE_FONT_WEIGHT_NORMAL},
+        {Font::IconLarge, icons, 16.0f, DWRITE_FONT_WEIGHT_NORMAL},  // the navigation pane, as in Settings
         {Font::Title, display, 19.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD},
     };
     ComPtr<IDWriteInlineObject> ellipsis;
@@ -205,6 +206,10 @@ void Canvas::Line(D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_COLOR_F c, float width)
 
 void Canvas::Circle(D2D1_POINT_2F center, float radius, D2D1_COLOR_F c) {
     m_rt.FillEllipse(D2D1::Ellipse(center, radius, radius), Brush(c));
+}
+
+void Canvas::Bitmap(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r) {
+    if (bitmap) m_rt.DrawBitmap(bitmap, r, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
 void Canvas::Text(std::wstring_view text, const D2D1_RECT_F& r, Font font, D2D1_COLOR_F c, Align align) {

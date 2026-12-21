@@ -1,13 +1,14 @@
 // WSA-Next © 2026 Marek Wesołowski - wesmar
-// Main window: compact, Per-Monitor-V2 aware, Mica backdrop, every action also in the menus.
-// A Windows 11 Settings-style navigation pane down the left (gui/Menus.h) holds Home and the
-// sections; beside it the Home page:
+// Main window: compact, Per-Monitor-V2 aware, Mica backdrop. A Windows 11 Settings-style
+// navigation pane down the left (gui/Menus.h) holds Home and the sections; a click on a row
+// opens its page beside the pane, as in Settings:
 //
-//   Release card     what the source offers, the install folder, progress and the main buttons
-//   This PC          Windows version, Virtual Machine Platform, developer mode, the WSA package
-//   Components       every part of the release with its size and whether it is up to date
-//   Log              expandable, timestamped
-//   Apps panel       a card beside the others at the right, the window grows for it: the Android apps (gui/AppsPanel.h)
+//   Home             release card, This PC, components, the expandable log
+//   File / Source / Android / Bluetooth / View / Help
+//                    the row's menu tree as grouped cards of rows: a switch for a checked
+//                    item, a radio circle for a choice, a chevron for an action
+//   Apps             the Android apps (gui/AppsPanel.h) filling the page
+//   Donate / Update app   direct actions, no page
 #pragma once
 #include "core/DataSize.h"
 #include "core/Install.h"
@@ -76,15 +77,39 @@ private:
     void SetLogVisible(bool visible, bool resizeWindow);
     void RestorePlacement(int showCommand);
     void KeepOnScreen();
-    [[nodiscard]] float AppsWidth(float client) const;  // the apps panel's width in a client area this wide
-    void FitApps(bool open);                           // the window grows for the apps panel, or shrinks back
     void SavePlacement();
 
-    // The navigation pane's menus (MainWindowMenus.cpp)
+    // The navigation pane, its pages and context menus (MainWindowMenus.cpp)
     void BuildMenus();
     void BuildAccelerators();
     void ApplyMenuState(HMENU menu) const;
     void ShowContextMenu(HWND target, POINT screen);
+
+    // The page beside the pane. The menu pages stand in the pane's menu order (File, Source,
+    // Android, Bluetooth, View, Help); the identifier is the enum, never the localized label,
+    // so a language or theme switch stays on the same page.
+    enum class Page { Home, File, Source, Android, Bluetooth, Apps, View, Help };
+    void ShowPage(Page page, bool focusPage = false);
+    [[nodiscard]] std::wstring PageTitle() const;
+    [[nodiscard]] int PageMenu(Page page) const;  // the pane menu behind a page, -1: Home / Apps
+    [[nodiscard]] Page MenuPage(int menu) const;  // the page of a pane menu, in pane order
+    // One row of a menu page, built from the menu tree (MenuBar::Snapshot): a group heading
+    // (a submenu's name, above its card) or a command with its switch / radio / chevron.
+    struct PageRow {
+        bool group = false;
+        bool cardStart = false;  // the first row of a card (a separator or a submenu broke it)
+        std::wstring text, shortcut;
+        UINT id = 0;
+        bool radio = false, toggle = false, checked = false, enabled = true;
+        float top = 0, height = 0;  // in the page's scrolled content (LayoutPage)
+    };
+    void RebuildPage();   // the current menu page's rows, from the menu tree and its state
+    void LayoutPage();    // row places, the scroll range (the viewport is m_pageRect)
+    void PaintPage(Canvas& c);
+    [[nodiscard]] int PageRowAt(POINT client) const;  // the command row under it, -1: none
+    void ActivatePageRow(int row);
+    void MovePageSelection(int delta, bool page);  // keyboard: rows, or a pageful of them
+    void SelectPageRow(int row, bool ensureVisible);
 
     // State (MainWindowState.cpp)
     void Refresh(bool keepResult = false);  // reads Windows and the manifest on a worker thread
@@ -104,6 +129,7 @@ private:
 
     // Commands (MainWindowCommands.cpp)
     void OnCommand(UINT id, UINT code, HWND control);
+    void AfterCommand(UINT id, bool wasEnabled);  // back Home for a long job, else the page anew
     void StartInstall();
     void OnInstallDone(bool ok, bool canceled, bool restart, const std::wstring& error);
     void Uninstall();
@@ -178,6 +204,7 @@ private:
 
     // Screen readers (MainWindowAccess.cpp)
     void AccessElements(std::vector<Access::Element>& out) override;
+    int AccessFocus() override;
     void AccessAction(int id, Access::Action action, const std::wstring& value) override;
     void DescribeButtons();  // what the buttons say besides their text: a state, a note
     void ButtonStateChanged(UINT id) const;  // a toggle or expander changed (Bluetooth, Apps, Log)
@@ -200,9 +227,14 @@ private:
     IconHandle m_icon, m_smallIcon;
     LogView m_log{m_fonts};
     AppsPanel m_apps{m_fonts, AppsHooks()};
-    int m_appsWidth = 0;          // as laid out, 0 while the panel is closed
-    int m_appsGrowth = 0;         // what the window grew by when the panel opened (0: it could not)
-    RECT m_beforeApps{}, m_withApps{};  // the window before and after that: untouched, it goes back exactly
+    // The page beside the pane and, on a menu page, its rows and where they stand.
+    Page m_page = Page::Home;
+    bool m_pageSwitching = false;  // ShowPage is opening / closing the apps panel itself
+    bool m_pageFocus = false;      // the keyboard is on the page rows (the window itself has it)
+    std::vector<PageRow> m_pageRows;
+    Scroller m_pageScroll;
+    int m_pageSelected = -1, m_pageHot = -1;  // rows: the keyboard's, the mouse's
+    D2D1_RECT_F m_pageRect{};                 // the page's viewport, below its title
     std::unordered_map<UINT, ButtonLook> m_looks;
     ComPtr<ITaskbarList3> m_taskbar;
     UINT m_taskbarCreated = 0;
@@ -230,6 +262,7 @@ private:
 
     // View state
     bool m_logVisible = false, m_closing = false;
+    bool m_pageMouseDown = false;  // a press on a page row or its scroll bar (capture held)
     std::size_t m_unread = 0;
     Level m_statusLevel = Level::Info;
     std::wstring m_status;

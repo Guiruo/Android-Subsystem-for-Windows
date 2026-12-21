@@ -1,14 +1,13 @@
 // WSA-Next © 2026 Marek Wesołowski - wesmar
 // Menus in the palette: a Windows 11 Settings-style navigation pane down the left of the client
 // area (it sits on the Mica backdrop, where a native menu cannot draw correctly) and owner-drawn
-// popup menus. The pane holds an identity block, a Home row, then named sections of rows: menu
-// rows open their popup beside the pane, button rows are real child buttons placed over their row
-// by the owner. Every command that used to be on the top menu bar is on one of these rows.
+// popup menus for the context menus. The pane holds an identity block, a Home row, then named
+// sections of rows. A menu row stands for a Settings-style page beside the pane: the owner builds
+// the page from the row's menu tree (Snapshot), so every command that used to be on the top menu
+// bar is a row of its page, with the state ApplyMenuState gave it. Button rows are real child
+// buttons placed over their row by the owner (Apps, Donate, Update app).
 //
-// Keyboard: Alt+mnemonic or F10 opens a menu, Up/Down move inside it, Right opens a submenu,
-// Left leaves a submenu (at the top level it closes the menu), Tab / Shift+Tab and Alt+mnemonic
-// switch to another section's menu, Esc closes.
-// Mouse: click opens, moving down the pane while a menu is open switches to the menu under it.
+// Keyboard: Alt+mnemonic or F10 goes to that row's page. Mouse: a click goes to the page.
 #pragma once
 #include "gui/Theme.h"
 #include "gui/Widgets.h"
@@ -66,9 +65,10 @@ public:
     // The pane in client coordinates: `width` wide, the window's full height. Rows are laid out
     // from the top; the owner places its buttons over the button rows (ButtonRect).
     void Layout(float width, float height);
-    // `homeSelected`: the Home row carries the selected fill and accent bar (the apps panel is
-    // closed; while it is open the "Apps" button row is the selected one instead).
-    void Paint(Canvas& c, bool homeSelected) const;
+    // The selected row carries the fill and accent bar, as in Settings: the Home row while
+    // `homeSelected`, else the menu row `selectedMenu` (-1: neither, the Apps page is showing
+    // and its button row is the selected one instead).
+    void Paint(Canvas& c, bool homeSelected, int selectedMenu) const;
     [[nodiscard]] D2D1_RECT_F Bounds() const { return m_bounds; }
     [[nodiscard]] D2D1_RECT_F ButtonRect(UINT command) const;  // empty when there is no such row
 
@@ -83,22 +83,32 @@ public:
     [[nodiscard]] int HitTest(POINT client) const;                                        // the row under it, -1: none
     bool SetHot(int row);                                                                  // true = repaint needed
 
-    // The menus in the pane (labels without '&'), and the one open now (-1: none).
+    // The menus in the pane (labels without the Alt mark: "File", not "File(F)").
     [[nodiscard]] std::size_t MenuCount() const noexcept { return m_tops.size(); }
     [[nodiscard]] const std::wstring& MenuLabel(std::size_t index) const { return m_tops[index].label; }
     [[nodiscard]] wchar_t MenuMnemonic(std::size_t index) const { return m_tops[index].mnemonic; }
-    [[nodiscard]] int OpenMenu() const noexcept { return m_open; }
+    [[nodiscard]] int MenuByMnemonic(wchar_t key) const;  // the menu Alt+key goes to, -1: none
+    [[nodiscard]] HMENU MenuAt(std::size_t index) const { return m_tops[index].menu.get(); }
 
-    // Modal menu loop; the chosen command is posted to `owner` as WM_COMMAND afterwards.
-    void Open(HWND owner, int index, bool keyboard);
-    bool OpenByMnemonic(HWND owner, wchar_t key);
+    // A menu tree as plain data, for the owner to build a Settings-style page from: every item
+    // with its command, shortcut text and the checked / enabled state the menu now carries
+    // (the owner applies that state first), submenus as children.
+    struct Node {
+        std::wstring text, shortcut;
+        UINT id = 0;
+        bool separator = false, blank = false, radio = false, submenu = false;
+        bool checked = false, enabled = true;
+        std::vector<Node> children;
+    };
+    [[nodiscard]] std::vector<Node> Snapshot(HMENU menu) const;
+
+    // A context menu (the source combo, the log, an app): modal loop, the chosen command is
+    // posted to `owner` as WM_COMMAND afterwards.
     void TrackContext(HWND owner, HMENU menu, POINT screen);
 
     // Owner-draw (forward from the owner's WM_MEASUREITEM / WM_DRAWITEM with CtlType == ODT_MENU).
     void Measure(MEASUREITEMSTRUCT& mis) const;
     void Draw(const DRAWITEMSTRUCT& dis) const;
-    // Forward WM_MENUSELECT: Left then leaves a submenu instead of closing the menu.
-    void OnMenuSelect(WPARAM wParam, LPARAM lParam);
 
 private:
     struct Data {
@@ -119,10 +129,7 @@ private:
         UINT command = 0;                // Button rows
         D2D1_RECT_F rect{};
     };
-    static LRESULT CALLBACK Filter(int code, WPARAM wParam, LPARAM lParam);
     void Prepare(HMENU menu);
-    void Invalidate() const;
-    [[nodiscard]] const Row* MenuRow(int index) const;  // the row that opens menu `index`
 
     const Fonts& m_fonts;
     Gdi<HBRUSH> m_background;
@@ -132,11 +139,13 @@ private:
     std::vector<MenuHandle> m_popups;
     std::vector<std::unique_ptr<Data>> m_data;
     D2D1_RECT_F m_bounds{};
-    int m_hot = -1, m_open = -1, m_switchTo = -1;  // m_hot: a row; m_open / m_switchTo: a menu
-    bool m_switchByKeyboard = false;
-    bool m_selectionIsSubmenu = false;  // highlighted item opens a submenu
-    HMENU m_activePopup = nullptr;      // popup that has the highlight
-    HWND m_owner = nullptr;
+    int m_hot = -1;  // the row under the mouse
+    // The identity picture, decoded once and kept for the render target it was made on
+    // (rebuilt when that target is recreated); empty after a failed decode: the fallback tile.
+    mutable ComPtr<ID2D1Bitmap> m_identityBitmap;
+    mutable ID2D1RenderTarget* m_identityTarget = nullptr;
+    mutable bool m_identityTried = false;
+    [[nodiscard]] ID2D1Bitmap* IdentityBitmap(Canvas& c) const;
 };
 
 }  // namespace WN::Ui

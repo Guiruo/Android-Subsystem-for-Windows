@@ -217,10 +217,10 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
                                             : look.iconHotColor && (hot || pressed || focus) ? *look.iconHotColor
                                             : look.iconColor                                  ? *look.iconColor
                                                                                               : Color::Text2;
-                c.Text(std::wstring(1, look.icon), {r.left + f.F(10), r.top, r.left + f.F(30), r.bottom}, Font::Icon, iconFg,
+                c.Text(std::wstring(1, look.icon), {r.left + f.F(8), r.top, r.left + f.F(34), r.bottom}, Font::IconLarge, iconFg,
                        Align::Center);
             }
-            c.Text(text, {r.left + f.F(40), r.top, r.right - f.F(12), r.bottom}, Font::Body, fg);
+            c.Text(text, {r.left + f.F(42), r.top, r.right - f.F(12), r.bottom}, Font::Body, fg);
         } else if (look.kind == ButtonKind::Icon) {
             c.Text(std::wstring(1, look.icon), r, Font::Icon, fg, Align::Center);
         } else {

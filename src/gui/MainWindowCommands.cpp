@@ -45,6 +45,14 @@ using namespace MainWindowDetail;
 void MainWindow::OnCommand(UINT id, UINT /*code*/, HWND control) {
     if (id == IDCANCEL) id = CmdCancel;  // Esc
     if (id == IDOK) return;               // Enter: no default action
+    // Whatever path the command takes below, the page it was pressed on is put right after it:
+    // a long job goes Home where its progress stands, a switch or choice stays and shows anew.
+    struct After {
+        MainWindow* self;
+        UINT id;
+        bool wasEnabled;
+        ~After() { self->AfterCommand(id, wasEnabled); }
+    } const after{this, id, Can(id)};
     if (id >= CmdLanguageAuto && id <= CmdLanguageLast) {
         SetLanguage(id);
         return;
@@ -1557,7 +1565,24 @@ void MainWindow::SetLanguage(UINT command) {
 }
 
 void MainWindow::ToggleApps() {
-    if (Can(CmdApps)) m_apps.Open(!m_apps.IsOpen());
+    if (Can(CmdApps)) ShowPage(m_page == Page::Apps ? Page::Home : Page::Apps);
+}
+
+// After a command, from wherever it was pressed. A job that runs a while (installing, stopping,
+// backing up, moving the data, freeing space, removing, updating, downloading a root manager)
+// is watched on the Home page, where the progress and the status line stand - but only once it
+// really started: a cancelled question stays on the page. Starting Android goes Home too.
+// Everything else leaves the page as it is and reads its rows anew, so a switch shows its new
+// state at once.
+void MainWindow::AfterCommand(UINT id, bool wasEnabled) {
+    if (m_closing || PageMenu(m_page) < 0) return;
+    const bool longJob = id == CmdInstall || id == CmdUninstall || id == CmdStopWsa || id == CmdBackup ||
+                         id == CmdRestore || id == CmdMoveData || id == CmdDataBack || id == CmdCompactData ||
+                         id == CmdUpdateApp || id == CmdRefreshGooglePlay || id == CmdRegister ||
+                         id == CmdElevationMagisk || id == CmdElevationKernelSu ||
+                         (id >= CmdDataSizeFirst && id <= CmdDataSizeLast);
+    if ((longJob && m_busy) || (id == CmdLaunch && wasEnabled)) ShowPage(Page::Home);
+    else RebuildPage();
 }
 
 AppsPanel::Hooks MainWindow::AppsHooks() {
@@ -1569,13 +1594,17 @@ AppsPanel::Hooks MainWindow::AppsHooks() {
     hooks.pick = [this] { PickApk(); };
     hooks.dropped = [this](HDROP drop) { DroppedFiles(drop); };
     hooks.menu = [this](POINT screen) { m_menu.TrackContext(m_hwnd, m_appMenu, screen); };
-    hooks.toggled = [this](bool open) {  // the panel starts closed in every session
-        FitApps(open);
+    hooks.toggled = [this](bool open) {  // the panel is the Apps page; it starts closed
+        Layout();
         HWND button = GetDlgItem(m_hwnd, CmdApps);
         InvalidateRect(button, nullptr, FALSE);
         ButtonStateChanged(CmdApps);
-        // Closed while it had the keyboard: the keyboard goes to the button that opens it again.
-        if (!open && (!GetFocus() || GetFocus() == m_apps.hwnd())) SetFocus(button);
+        // Closed from the panel itself (its close button, Esc), not by ShowPage: back Home,
+        // and the keyboard goes to the button that opens it again.
+        if (!open && !m_pageSwitching && m_page == Page::Apps) {
+            ShowPage(Page::Home);
+            SetFocus(button);
+        }
     };
     return hooks;
 }
@@ -1591,6 +1620,7 @@ void MainWindow::ApplyTheme() {
     ApplyBackdrop(m_hwnd);
     m_menu.Reset();
     BuildMenus();
+    if (PageMenu(m_page) >= 0) RebuildPage();  // the same page, in the new palette
     Layout();
     m_apps.Relayout();
     RedrawWindow(m_hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -1607,6 +1637,7 @@ void MainWindow::ApplyLanguage() {
     m_fonts.Create(GetDpiForWindow(m_hwnd));  // the UI font follows the language (YaHei UI for Chinese)
     m_menu.Reset();
     BuildMenus();
+    if (PageMenu(m_page) >= 0) RebuildPage();  // the same page, in the new language
     m_apps.Relayout();
     m_log.Relayout();
     for (const ButtonSpec& b : kButtons)

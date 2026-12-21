@@ -117,6 +117,7 @@
     <ClInclude Include="third_party\puff\puff.h"><Filter>Third party</Filter></ClInclude>
     <ClInclude Include="src\gui\MainWindow.h"><Filter>GUI</Filter></ClInclude>
     <ClInclude Include="src\gui\MainWindowDetail.h"><Filter>GUI</Filter></ClInclude>
+    <ClInclude Include="src\gui\AndroidHeadIcon.h"><Filter>GUI</Filter></ClInclude>
     <ClInclude Include="src\gui\Menus.h"><Filter>GUI</Filter></ClInclude>
     <ClInclude Include="src\gui\Theme.h"><Filter>GUI</Filter></ClInclude>
     <ClInclude Include="src\gui\Widgets.h"><Filter>GUI</Filter></ClInclude>

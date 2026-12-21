@@ -55,10 +55,8 @@ void MainWindow::Layout() {
     RECT rc{};
     GetClientRect(m_hwnd, &rc);
     const auto& f = m_fonts;
-    // The apps panel, while open, stands beside everything else at the right; W is the width left
-    // of it (the navigation pane, the cards, the log).
-    m_appsWidth = m_apps.IsOpen() ? static_cast<int>(std::lround(AppsWidth(static_cast<float>(rc.right)))) : 0;
-    const float W = static_cast<float>(rc.right - m_appsWidth), H = static_cast<float>(rc.bottom);
+    const float W = static_cast<float>(rc.right), H = static_cast<float>(rc.bottom);
+    const bool home = m_page == Page::Home;
     const float m = f.F(kMargin), p = f.F(kPad), bw = ButtonWidth(), bh = f.F(kButtonH), gap = f.F(kGap), row = f.F(kRowH);
     auto place = [&](UINT id, D2D1_RECT_F r) {
         SetWindowPos(GetDlgItem(m_hwnd, static_cast<int>(id)), nullptr, static_cast<int>(std::lround(r.left)),
@@ -75,13 +73,26 @@ void MainWindow::Layout() {
     place(CmdSupport, m_menu.ButtonRect(CmdSupport));
     place(CmdUpdateApp, m_menu.ButtonRect(CmdUpdateApp));
     ShowWindow(GetDlgItem(m_hwnd, CmdUpdateApp), m_appUpdate.empty() ? SW_HIDE : SW_SHOWNA);
-    // The apps panel is a card like the others: the cards' margin at the right and the foot, its
-    // top level with the page title, its left the cards' margin away from the content.
-    m_apps.Place({rc.right - m_appsWidth, static_cast<LONG>(std::lround(f.F(kPageTitleTop))),
-                  rc.right - static_cast<LONG>(std::lround(m)), rc.bottom - static_cast<LONG>(std::lround(m))});
 
     const float contentLeft = navW + m;
     m_pageTitleRect = {contentLeft, f.F(kPageTitleTop), W - m, f.F(kPageTitleTop + kPageTitleH)};
+    // The page below its title: a menu page's cards scroll in here, and the apps panel fills
+    // it on the Apps page (no drawer beside the cards, the window does not grow for it).
+    m_pageRect = {contentLeft, f.F(kPageTitleTop + kPageTitleH + kPageTitleGap), W - m, H - m};
+    m_apps.Place({static_cast<LONG>(std::lround(m_pageRect.left)), static_cast<LONG>(std::lround(m_pageRect.top)),
+                  static_cast<LONG>(std::lround(m_pageRect.right)), static_cast<LONG>(std::lround(m_pageRect.bottom))});
+    LayoutPage();
+    // The Home page's controls stand only there; on another page they are hidden, and the
+    // keyboard does not stay on one of them.
+    for (UINT id : {CmdSourceMenu, CmdChangeFolder, CmdBtToggle, CmdCancel, CmdLaunch, CmdInstall, CmdExpand}) {
+        HWND button = GetDlgItem(m_hwnd, static_cast<int>(id));
+        if (!home && GetFocus() == button) {
+            m_pageFocus = true;
+            SetFocus(m_hwnd);
+        }
+        ShowWindow(button, home ? SW_SHOWNA : SW_HIDE);
+    }
+    ShowWindow(m_log.hwnd(), home && m_logVisible ? SW_SHOWNA : SW_HIDE);
     float y = f.F(kPageTitleTop + kPageTitleH + kPageTitleGap);
 
     // Release card
@@ -141,7 +152,7 @@ void MainWindow::Layout() {
         place(CmdRegister, {split - p - m_registerWidth, top, split - p, top + bh});
         // Not over the card's edge when a screen is too low for the whole card (a maximized window).
         const bool fits = top + bh <= m_systemCard.bottom - f.F(4);
-        ShowWindow(button, ShowsGooglePlay() && fits ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(button, home && ShowsGooglePlay() && fits ? SW_SHOWNA : SW_HIDE);
     }
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
@@ -158,9 +169,11 @@ void MainWindow::SetLogVisible(bool visible, bool resizeWindow) {
     if (visible) m_unread = 0;
     m_looks[CmdExpand].expanded = visible;
     m_looks[CmdExpand].badge.clear();
-    ShowWindow(m_log.hwnd(), visible ? SW_SHOW : SW_HIDE);
+    // The log stands on the Home page; toggled from the View page it is there on return,
+    // and the window grows for it only while Home is showing.
+    ShowWindow(m_log.hwnd(), visible && m_page == Page::Home ? SW_SHOW : SW_HIDE);
     ButtonStateChanged(CmdExpand);
-    if (resizeWindow && !IsZoomed(m_hwnd) && !IsIconic(m_hwnd)) {
+    if (resizeWindow && m_page == Page::Home && !IsZoomed(m_hwnd) && !IsIconic(m_hwnd)) {
         // Grow / shrink the window by the log height (like "More details" in the copy dialog).
         RECT wr{};
         GetWindowRect(m_hwnd, &wr);
@@ -252,82 +265,6 @@ void MainWindow::KeepOnScreen() {
     SetWindowPos(m_hwnd, nullptr, centred.left, centred.top, centred.right - centred.left, centred.bottom - centred.top, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-// A share of the window, within bounds (the window's minimum leaves the cards theirs, WM_GETMINMAXINFO).
-float MainWindow::AppsWidth(float client) const {
-    return std::clamp(client * kAppsShare, m_fonts.F(kAppsMinW), m_fonts.F(kAppsMaxW));
-}
-
-namespace {
-
-// Snapped to a side or a corner of the screen (Windows 10 2004 and later): its size is Windows'.
-bool Arranged(HWND hwnd) {
-    using Function = BOOL(WINAPI*)(HWND);
-    static const auto function = reinterpret_cast<Function>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged"));
-    return function && function(hwnd);
-}
-
-}  // namespace
-
-// The panel stands beside the cards: opening it widens the window by the panel's width (to the left
-// as well, where the screen ends), closing it narrows the window back - to exactly where it was if
-// nothing moved it meanwhile. A maximized or snapped window keeps its size: the cards make room.
-void MainWindow::FitApps(bool open) {
-    if (IsIconic(m_hwnd)) return;
-    // Maximized, the window changes the place it restores to instead of itself. That place is in
-    // work-area coordinates; m_beforeApps and m_withApps are screen ones, as the window's own.
-    const bool zoomed = IsZoomed(m_hwnd);
-    WINDOWPLACEMENT wp{sizeof wp};
-    if (zoomed && !GetWindowPlacement(m_hwnd, &wp)) {
-        Layout();
-        return;
-    }
-    MONITORINFO mi{sizeof mi};
-    GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-    const LONG dx = mi.rcWork.left - mi.rcMonitor.left, dy = mi.rcWork.top - mi.rcMonitor.top;
-    RECT now{}, wr{};
-    GetWindowRect(m_hwnd, &now);
-    if (zoomed) {
-        wr = wp.rcNormalPosition;
-        OffsetRect(&wr, dx, dy);
-    } else {
-        wr = now;
-    }
-    auto apply = [&](const RECT& r) {
-        if (zoomed) {
-            wp.rcNormalPosition = r;
-            OffsetRect(&wp.rcNormalPosition, -dx, -dy);
-            SetWindowPlacement(m_hwnd, &wp);
-        } else {
-            SetWindowPos(m_hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-        }
-    };
-    if (open) {
-        m_appsGrowth = 0;
-        if (zoomed || !Arranged(m_hwnd)) {
-            RECT client{};
-            GetClientRect(m_hwnd, &client);
-            // Grown by g, the client area is client + g wide and the panel takes AppsWidth of that:
-            // g = share * (client + g), within the panel's bounds. (The frame is as wide maximized.)
-            const float cards = static_cast<float>(wr.right - wr.left - (now.right - now.left - client.right));
-            const float grow = std::clamp(cards * kAppsShare / (1.0f - kAppsShare), m_fonts.F(kAppsMinW), m_fonts.F(kAppsMaxW));
-            const RECT work = WorkArea(wr);
-            const LONG width = std::min<LONG>(wr.right - wr.left + std::lround(grow), work.right - work.left);
-            const LONG left = std::max(work.left, std::min(wr.left, work.right - width));
-            m_beforeApps = wr;
-            m_appsGrowth = width - (wr.right - wr.left);
-            m_withApps = {left, wr.top, left + width, wr.bottom};
-            apply(m_withApps);
-            if (!zoomed) GetWindowRect(m_hwnd, &m_withApps);  // where Windows put it
-        }
-    } else if (m_appsGrowth > 0) {
-        // Untouched since, it goes back exactly; resized, it loses what the panel takes.
-        if (EqualRect(&wr, &m_withApps)) apply(m_beforeApps);
-        else apply({wr.left, wr.top, wr.right - (zoomed ? m_appsGrowth : m_appsWidth), wr.bottom});
-        m_appsGrowth = 0;
-    }
-    Layout();
-}
-
 void MainWindow::SavePlacement() {
     WINDOWPLACEMENT wp{sizeof wp};
     if (!GetWindowPlacement(m_hwnd, &wp)) return;
@@ -337,12 +274,7 @@ void MainWindow::SavePlacement() {
     GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
     RECT r = wp.rcNormalPosition;
     OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
-    // The next start opens without the apps panel: where the window was before it grew for it, or
-    // (resized since) without the width the panel takes.
-    if (m_apps.IsOpen() && m_appsGrowth > 0) {
-        if (EqualRect(&r, &m_withApps)) r = m_beforeApps;
-        else r.right -= IsZoomed(m_hwnd) ? m_appsGrowth : m_appsWidth;
-    }
+    // The next start opens on the Home page, at this size: the Apps page never grew it.
     const RECT work = WorkArea(r);
     Settings::Write(L"WindowRect", std::format(L"{} {} {} {} {} {} {} {}", r.left, r.top, r.right - r.left, r.bottom - r.top, work.left,
                                                work.top, work.right, work.bottom));
@@ -356,15 +288,19 @@ void MainWindow::Paint() {
     Ui::Paint(ps.dc(), client, m_fonts, [&](Canvas& c) {
         c.CollectCut(&m_tips.Cut());
         c.Clear(Graphics::Get().Base());
-        m_menu.Paint(c, !m_apps.IsOpen());
-        c.Text(Text::Get(IDS_NAV_HOME), m_pageTitleRect, Font::Title, Color::Text);
-        PaintReleaseCard(c);
-        PaintSystemCard(c);
-        PaintComponentsCard(c);
-        if (m_logVisible) {
-            c.Fill(m_logCard, Color::Card, m_fonts.F(kRadius));
-            c.Stroke(m_logCard, Color::CardStroke, m_fonts.F(kRadius));
-        }
+        m_menu.Paint(c, m_page == Page::Home, PageMenu(m_page));
+        c.Text(PageTitle(), m_pageTitleRect, Font::Title, Color::Text);
+        if (m_page == Page::Home) {
+            PaintReleaseCard(c);
+            PaintSystemCard(c);
+            PaintComponentsCard(c);
+            if (m_logVisible) {
+                c.Fill(m_logCard, Color::Card, m_fonts.F(kRadius));
+                c.Stroke(m_logCard, Color::CardStroke, m_fonts.F(kRadius));
+            }
+        } else if (PageMenu(m_page) >= 0) {
+            PaintPage(c);
+        }  // the Apps page is the apps panel itself, a child window over m_pageRect
     });
 }
 

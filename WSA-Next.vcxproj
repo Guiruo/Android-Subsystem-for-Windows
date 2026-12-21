@@ -317,6 +317,7 @@
     <ClInclude Include="src\thumbnail\FrameworkColors.h" />
     <ClInclude Include="src\gui\MainWindow.h" />
     <ClInclude Include="src\gui\MainWindowDetail.h" />
+    <ClInclude Include="src\gui\AndroidHeadIcon.h" />
     <ClInclude Include="src\gui\Menus.h" />
     <ClInclude Include="src\gui\Theme.h" />
     <ClInclude Include="src\gui\Widgets.h" />

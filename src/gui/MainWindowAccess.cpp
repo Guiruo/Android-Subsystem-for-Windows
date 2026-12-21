@@ -17,7 +17,8 @@ namespace {
 enum : int {
     kNav = 1, kHome, kPageTitle, kRelease, kTitle, kInstalled, kMeta, kFolder, kDownload, kProgress, kStatus,
     kSystem, kSystemHeading, kComponents, kComponentsHeading, kComponentList, kComponentsEmpty,
-    kSectionFirst = 50, kMenuFirst = 100, kSystemRowFirst = 200, kComponentFirst = 300, kChild = 10000,
+    kSectionFirst = 50, kMenuFirst = 100, kSystemRowFirst = 200, kComponentFirst = 300,
+    kPageGroupFirst = 400, kPageRowFirst = 500, kChild = 10000,
 };
 
 RECT Round(const D2D1_RECT_F& r) { return {std::lround(r.left), std::lround(r.top), std::lround(r.right), std::lround(r.bottom)}; }
@@ -52,9 +53,8 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
         out.push_back(std::move(e));
     };
 
-    // The navigation pane, in visual order: Home, each section heading, its menu rows and
-    // button rows; the apps panel (beside the cards, at the right) right after "Apps", which
-    // opens it.
+    // The navigation pane, in visual order: Home, each section heading, its page rows and
+    // button rows; the apps panel right after "Apps", whose page it is.
     add(kNav, 0, Access::Role::Group, Config::kAppTitle, m_menu.Bounds());
     int section = 0;
     for (std::size_t i = 0; i < m_menu.RowCount(); ++i) {
@@ -63,7 +63,7 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
             auto& item = add(kHome, kNav, Access::Role::Button, m_menu.RowLabel(i), m_menu.RowRect(i));
             item.invoke = true;
             item.selectable = true;
-            item.selected = !m_apps.IsOpen();
+            item.selected = m_page == Page::Home;
             break;
         }
         case MenuBar::RowKind::Section:
@@ -71,11 +71,12 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
             break;
         case MenuBar::RowKind::Menu: {
             const int menu = m_menu.RowMenu(i);
-            auto& item = add(kMenuFirst + menu, kNav, Access::Role::MenuItem, m_menu.RowLabel(i), m_menu.RowRect(i));
+            auto& item = add(kMenuFirst + menu, kNav, Access::Role::Button, m_menu.RowLabel(i), m_menu.RowRect(i));
             if (const wchar_t key = m_menu.MenuMnemonic(static_cast<std::size_t>(menu)))
                 item.accessKey = std::format(L"Alt+{}", static_cast<wchar_t>(std::towupper(key)));
             item.invoke = true;
-            item.expanded = m_menu.OpenMenu() == menu;
+            item.selectable = true;
+            item.selected = PageMenu(m_page) == menu;
             break;
         }
         case MenuBar::RowKind::Button: {
@@ -87,8 +88,37 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
         }
     }
 
-    // The Home page's title, then its cards.
-    add(kPageTitle, 0, Access::Role::Heading, Text::Get(IDS_NAV_HOME), m_pageTitleRect).level = 1;
+    // The page's title, then what stands on it.
+    add(kPageTitle, 0, Access::Role::Heading, PageTitle(), m_pageTitleRect).level = 1;
+    if (PageMenu(m_page) >= 0) {
+        // A menu page: its groups and rows in reading order, a switch read as toggled, a
+        // radio choice as selected, every row invokable while it is enabled.
+        int group = 0;
+        for (std::size_t i = 0; i < m_pageRows.size(); ++i) {
+            const PageRow& row = m_pageRows[i];
+            const D2D1_RECT_F rect{m_pageRect.left, m_pageRect.top + row.top - m_pageScroll.offset, m_pageRect.right,
+                                   m_pageRect.top + row.top + row.height - m_pageScroll.offset};
+            if (row.group) {
+                auto& e = add(kPageGroupFirst + group++, 0, Access::Role::Heading, row.text, rect);
+                e.level = 2;
+                e.offscreen = rect.bottom <= m_pageRect.top || rect.top >= m_pageRect.bottom;
+                continue;
+            }
+            auto& e = add(kPageRowFirst + static_cast<int>(i), 0, Access::Role::Button,
+                          row.shortcut.empty() ? row.text : row.text + L", " + row.shortcut, rect);
+            e.enabled = row.enabled;
+            e.invoke = row.enabled;
+            e.focusable = row.enabled;
+            if (row.toggle) e.toggled = row.checked;
+            if (row.radio) {
+                e.selectable = true;
+                e.selected = row.checked;
+            }
+            e.offscreen = rect.bottom <= m_pageRect.top || rect.top >= m_pageRect.bottom;
+        }
+        return;
+    }
+    if (m_page == Page::Apps) return;  // the panel describes itself, after "Apps" above
 
     // The release card
     add(kRelease, 0, Access::Role::Group, Text::Get(IDS_CARD_RELEASE), m_releaseCard);
@@ -150,12 +180,25 @@ void MainWindow::AccessElements(std::vector<Access::Element>& out) {
 }
 
 void MainWindow::AccessAction(int id, Access::Action action, const std::wstring&) {
-    // Home, as clicked: the apps panel away, back to the cards.
-    if (id == kHome && action == Access::Action::Invoke && m_apps.IsOpen()) ToggleApps();
-    // A menu in the pane opens as with Alt and its letter (with its first item highlighted).
+    if (id == kHome && action == Access::Action::Invoke) ShowPage(Page::Home, true);
+    // A row in the pane opens its page, as a click or Alt and its letter does.
     const int menu = id - kMenuFirst;
-    if (menu >= 0 && menu < static_cast<int>(m_menu.MenuCount()) && (action == Access::Action::Invoke || action == Access::Action::Expand))
-        m_menu.Open(m_hwnd, menu, true);
+    if (menu >= 0 && menu < static_cast<int>(m_menu.MenuCount()) && action == Access::Action::Invoke)
+        ShowPage(MenuPage(menu), true);
+    // A row of the page, as clicked.
+    const int row = id - kPageRowFirst;
+    if (row >= 0 && row < static_cast<int>(m_pageRows.size()) &&
+        (action == Access::Action::Invoke || action == Access::Action::Toggle || action == Access::Action::Select)) {
+        m_pageFocus = true;
+        SetFocus(m_hwnd);
+        ActivatePageRow(row);
+    }
+}
+
+int MainWindow::AccessFocus() {
+    // The page row the keyboard stands on, while the window itself has the focus.
+    if (m_pageFocus && PageMenu(m_page) >= 0 && m_pageSelected >= 0) return kPageRowFirst + m_pageSelected;
+    return 0;
 }
 
 void MainWindow::DescribeButtons() {
@@ -167,7 +210,11 @@ void MainWindow::DescribeButtons() {
     });
     DescribeButton(button(CmdChangeFolder), [this](Access::Element& e) { e.help = Labeled(IDS_LABEL_FOLDER, m_folder.wstring()); });
     DescribeButton(button(CmdBtToggle), [this](Access::Element& e) { e.toggled = m_btRunning; });
-    DescribeButton(button(CmdApps), [this](Access::Element& e) { e.toggled = m_apps.IsOpen(); });
+    DescribeButton(button(CmdApps), [this](Access::Element& e) {
+        e.toggled = m_page == Page::Apps;
+        e.selectable = true;
+        e.selected = m_page == Page::Apps;
+    });
     DescribeButton(button(CmdExpand), [this](Access::Element& e) { e.expanded = m_logVisible; });
 }
 
@@ -175,7 +222,7 @@ void MainWindow::ButtonStateChanged(UINT id) const {
     const Access::Window* access = ButtonAccessibility(GetDlgItem(m_hwnd, static_cast<int>(id)));
     if (!access) return;
     if (id == CmdExpand) access->ExpandChanged(0, m_logVisible);
-    else access->ToggleChanged(0, id == CmdApps ? m_apps.IsOpen() : m_btRunning);
+    else access->ToggleChanged(0, id == CmdApps ? m_page == Page::Apps : m_btRunning);
     if (id == CmdExpand || id == CmdApps) m_access.ChildrenChanged();  // the log or the apps panel came or went
 }
 

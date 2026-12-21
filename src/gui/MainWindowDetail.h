@@ -71,7 +71,7 @@ enum Command : UINT {
     CmdThemeAuto,        // View > Theme: follow Windows / light / dark (Ui::SetThemeMode)
     CmdThemeLight,
     CmdThemeDark,
-    CmdApps,             // View > Android apps and the "Apps" button: the apps panel (gui/AppsPanel.h)
+    CmdApps,             // View > Android apps and the "Apps" button: the Apps page (gui/AppsPanel.h)
     CmdAppLaunch, CmdAppSettings, CmdAppUninstall, CmdAppClear, CmdAppStore, CmdAppShortcut, CmdAppCopy, CmdAppForLaunch, CmdAppsRefresh,  // its context menu
     CmdStopWithLastWindow,  // Android > Stop WSA when the last Android window closes (host/LastWindow.h)
     CmdKeepRunning, CmdRunReady, CmdRunNeeded,  // Android > Running in the background: WSA's three modes (D#117)
@@ -195,8 +195,6 @@ inline const ButtonSpec kButtons[] = {
 // Layout, in DIP (scaled with the window DPI). Fluent metrics: 16 window margin and card
 // padding, 32-tall buttons, 8 between controls (card radius 8 below, control radius 4).
 inline constexpr float kMargin = 16, kPad = 16, kButtonW = 120, kButtonH = 32, kRowH = 26, kGap = 8;
-// The apps panel beside the cards: this share of the window's width, within these bounds.
-inline constexpr float kAppsShare = 0.31f, kAppsMinW = 320, kAppsMaxW = 440;
 inline constexpr float kLogH = 180, kRadius = 8;
 // The navigation pane at the left and the content beside it: the page title at the content's
 // top, the cards below it. The content keeps the width the whole window used to have.
