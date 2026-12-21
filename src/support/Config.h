@@ -6,7 +6,7 @@
 
 namespace WN::Config {
 
-inline constexpr wchar_t kAppTitle[] = L"WSA-Next";
+inline constexpr wchar_t kAppTitle[] = L"适用于 Windows 平台的Android™的子系统";
 // Major.minor.patch, compared field by field (core/Update.h) and as WSA-Next Setup's ProductVersion
 // (Windows Installer compares three fields, the third at most 65535): every published build of
 // WSA-Next.exe raises the patch number, or the update does not reach anyone.
