@@ -193,8 +193,9 @@ inline const ButtonSpec kButtons[] = {
     {CmdSupport, IDS_BTN_SUPPORT, {ButtonKind::Standard, Icon::HeartFill, false, false, {}, {}, {}, Color::Support}},
 };
 
-// Layout, in DIP (scaled with the window DPI).
-inline constexpr float kMargin = 12, kPad = 14, kButtonW = 120, kButtonH = 30, kRowH = 26, kGap = 8;
+// Layout, in DIP (scaled with the window DPI). Fluent metrics: 16 window margin and card
+// padding, 32-tall buttons, 8 between controls (card radius 8 below, control radius 4).
+inline constexpr float kMargin = 16, kPad = 16, kButtonW = 120, kButtonH = 32, kRowH = 26, kGap = 8;
 // The apps panel beside the cards: this share of the window's width, within these bounds.
 inline constexpr float kAppsShare = 0.31f, kAppsMinW = 320, kAppsMaxW = 440;
 inline constexpr float kBarH = 28, kLogH = 180, kRadius = 8;

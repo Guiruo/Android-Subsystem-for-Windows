@@ -97,7 +97,7 @@ LRESULT CALLBACK WatchMenus(int code, WPARAM wParam, LPARAM lParam) {
         wchar_t cls[16]{};
         if (call.message == WM_CREATE && GetClassNameW(call.hwnd, cls, static_cast<int>(std::size(cls))) && wcscmp(cls, L"#32768") == 0) {
             SetWindowSubclass(call.hwnd, MenuFrameProc, 1, 0);
-            const DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUNDSMALL;
+            const DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUND;  // Fluent flyout radius (8)
             DwmSetWindowAttribute(call.hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof corner);
             const COLORREF border = ToColorRef(Color::FlyoutStroke);
             DwmSetWindowAttribute(call.hwnd, DWMWA_BORDER_COLOR, &border, sizeof border);

@@ -1604,6 +1604,7 @@ std::wstring MainWindow::LanguageName(const std::wstring& code) const {
 
 // Everything that shows text is rebuilt; layout follows (labels change width, buttons stay equal).
 void MainWindow::ApplyLanguage() {
+    m_fonts.Create(GetDpiForWindow(m_hwnd));  // the UI font follows the language (YaHei UI for Chinese)
     m_menu.Reset();
     BuildMenus();
     m_apps.Relayout();

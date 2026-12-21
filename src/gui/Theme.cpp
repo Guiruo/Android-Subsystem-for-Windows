@@ -2,6 +2,7 @@
 #include "gui/Theme.h"
 #include "support/Common.h"
 #include "support/Settings.h"
+#include "support/Text.h"
 #include <dwmapi.h>
 #include <uxtheme.h>
 #include <algorithm>
@@ -126,8 +127,17 @@ void Fonts::Create(UINT dpi) {
     m_dpi = dpi ? dpi : 96;
     auto& g = Graphics::Get();
     if (!g.DWrite()) return;
-    m_uiFamily = g.HasFamily(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
-    const wchar_t* display = g.HasFamily(L"Segoe UI Variable Display") ? L"Segoe UI Variable Display" : L"Segoe UI";
+    // Chinese UI: Microsoft YaHei UI (the Windows 11 Chinese UI font) for text and titles alike;
+    // Segoe has no Chinese glyphs and would fall back unpredictably. Icons and mono stay as they are.
+    const std::wstring language = Text::Current();
+    const bool chinese = language.rfind(L"zh", 0) == 0 ||
+                         (language.empty() && PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE);
+    const bool yahei = chinese && g.HasFamily(L"Microsoft YaHei UI");
+    m_uiFamily = yahei ? L"Microsoft YaHei UI"
+                       : g.HasFamily(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
+    const wchar_t* display = yahei ? L"Microsoft YaHei UI"
+                                   : g.HasFamily(L"Segoe UI Variable Display") ? L"Segoe UI Variable Display" : L"Segoe UI";
+    const wchar_t* locale = yahei ? L"zh-cn" : L"en-us";  // glyph variants and font fallback
     const wchar_t* mono = g.HasFamily(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
     const wchar_t* icons = g.HasFamily(L"Segoe Fluent Icons") ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
 
@@ -154,7 +164,7 @@ void Fonts::Create(UINT dpi) {
         const float size = F(s.size);
         m_sizes[static_cast<std::size_t>(s.font)] = size;
         if (FAILED(g.DWrite()->CreateTextFormat(s.family, nullptr, s.weight, DWRITE_FONT_STYLE_NORMAL,
-                                                DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", slot.GetAddressOf())))
+                                                DWRITE_FONT_STRETCH_NORMAL, size, locale, slot.GetAddressOf())))
             continue;
         slot->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         slot->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -312,6 +322,51 @@ void Paint(HDC dc, const RECT& rect, const Fonts& fonts, const std::function<voi
 namespace {
 
 bool g_dark = true;  // the palette in use (Color's initial values are the dark ones)
+DWORD g_accent = 0;  // the system accent the palette was built from (0 = none read yet)
+
+// The Windows accent colour, as WinUI's UISettings Accent: the DWM registry value (ABGR), else
+// the colorization colour. 0 when neither can be read (the palette keeps its built-in green).
+DWORD SystemAccent() {
+    DWORD accent = 0, size = sizeof accent;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", RRF_RT_REG_DWORD, nullptr,
+                     &accent, &size) == ERROR_SUCCESS &&
+        accent != 0)
+        return accent;
+    BOOL opaque = FALSE;
+    if (SUCCEEDED(DwmGetColorizationColor(&accent, &opaque)) && accent != 0) return accent;
+    return 0;
+}
+
+D2D1_COLOR_F FromAbgr(DWORD abgr) {  // registry / colorization order: alpha, blue, green, red
+    return {static_cast<float>(abgr & 0xFF) / 255.0f, static_cast<float>((abgr >> 8) & 0xFF) / 255.0f,
+            static_cast<float>((abgr >> 16) & 0xFF) / 255.0f, 1.0f};
+}
+
+D2D1_COLOR_F Mix(D2D1_COLOR_F c, D2D1_COLOR_F toward, float amount) {
+    return {c.r + (toward.r - c.r) * amount, c.g + (toward.g - c.g) * amount, c.b + (toward.b - c.b) * amount, 1.0f};
+}
+
+float Luminance(D2D1_COLOR_F c) {  // relative luminance, for contrast decisions only
+    auto linear = [](float v) { return v <= 0.03928f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+    return 0.2126f * linear(c.r) + 0.7152f * linear(c.g) + 0.0722f * linear(c.b);
+}
+
+// WinUI-style accent shades from the system accent: hover a step lighter, pressed a step darker,
+// accent text lightened on dark layers / darkened on light ones until it reads, and black or
+// white on the accent fill, whichever contrasts.
+void UseAccent(bool dark) {
+    using namespace Color;
+    if (g_accent == 0) return;  // no system accent: the palette's built-in green stands
+    Accent = FromAbgr(g_accent);
+    AccentHot = Mix(Accent, White(1.0f), 0.12f);
+    AccentPressed = Mix(Accent, Black(1.0f), 0.15f);
+    AccentText = Accent;
+    for (int i = 0; i < 8 && (dark ? Luminance(AccentText) < 0.30f : Luminance(AccentText) > 0.16f); ++i)
+        AccentText = Mix(AccentText, dark ? White(1.0f) : Black(1.0f), 0.18f);
+    const bool lightAccent = Luminance(Accent) > 0.45f;
+    OnAccent = lightAccent ? Black(0.900f) : White(1.000f);
+    OnAccentPressed = lightAccent ? Black(0.720f) : White(0.800f);
+}
 
 void UsePalette(bool dark) {
     using namespace Color;
@@ -341,6 +396,7 @@ void UsePalette(bool dark) {
         Flyout = Rgb(0xF9F9F9), FlyoutHot = Rgb(0xEAEAEA), FlyoutStroke = Rgb(0xD5D5D5), OpaqueBase = Rgb(0xF3F3F3);
     }
     OnAccent = White(1.000f), OnAccentPressed = White(0.800f);
+    UseAccent(dark);  // the system accent replaces the built-in green when it can be read
     g_dark = dark;
 }
 
@@ -372,7 +428,9 @@ bool RefreshTheme() {
                               (contrast.dwFlags & HCF_HIGHCONTRASTON);
     const ThemeMode mode = GetThemeMode();
     const bool dark = highContrast || mode == ThemeMode::Dark || (mode == ThemeMode::Automatic && !WindowsUsesLightApps());
-    if (dark == g_dark) return false;
+    const DWORD accent = SystemAccent();  // an accent change arrives as WM_SETTINGCHANGE too
+    if (dark == g_dark && accent == g_accent) return false;
+    g_accent = accent;
     UsePalette(dark);
     return true;
 }
