@@ -16,7 +16,7 @@ namespace {
 
 // The handler's class, as src\thumbnail\Provider.cpp and build_msi.ps1 have it. Never change it.
 constexpr wchar_t kClsid[] = L"{CA11E3D6-E5D2-4BE0-9016-48CC0FAC7624}";
-constexpr wchar_t kName[] = L"WSA-Next thumbnails of Android apps";
+constexpr wchar_t kName[] = L"适用于 Windows 平台的Android™的子系统 thumbnails of Android apps";
 constexpr wchar_t kClassKey[] = L"Software\\Classes\\CLSID\\{CA11E3D6-E5D2-4BE0-9016-48CC0FAC7624}";
 constexpr wchar_t kApproved[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved";
 constexpr const wchar_t* kTypes[] = {L".apk", L".apks", L".apkm", L".xapk"};
