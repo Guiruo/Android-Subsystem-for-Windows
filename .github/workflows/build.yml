@@ -1,0 +1,22 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build x64 Release
+        shell: pwsh
+        run: ./build.ps1 -Configuration Release -Platform x64
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-Subsystem-for-Windows-x64
+          path: bin/
+          if-no-files-found: error
