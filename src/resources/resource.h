@@ -151,7 +151,6 @@
 #define IDS_BTN_LAUNCH                   12003
 #define IDS_BTN_CHANGE                   12004
 #define IDS_BTN_LOG                      12005
-#define IDS_BTN_SUPPORT                  12006
 #define IDS_BTN_REGISTER                 12007
 #define IDS_BTN_APP_UPDATE               12008
 #define IDS_BTN_ROLLBACK                 12009

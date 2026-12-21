@@ -20,7 +20,7 @@ void MainWindow::BuildMenus() {
         m.AddItem(menu, id, Text::Get(text), shortcut, radio);
     };
 
-    // The pane, top to bottom: identity, Home, then the sections. The button rows (Apps, Donate,
+    // The pane, top to bottom: identity, Home, then the sections. The button rows (Apps and
     // Update app) are placed over their rows by Layout; their buttons are in kButtons.
     m.SetIdentity(L"Android 15", Text::Get(IDS_NAV_SUBTITLE));  // the release's name, every language
     m.AddHome(Text::Get(IDS_NAV_HOME));

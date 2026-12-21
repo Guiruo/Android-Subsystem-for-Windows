@@ -8,7 +8,7 @@
 //                    the row's menu tree as grouped cards of rows: a switch for a checked
 //                    item, a radio circle for a choice, a chevron for an action
 //   Apps             the Android apps (gui/AppsPanel.h) filling the page
-//   Donate / Update app   direct actions, no page
+//   Update app       a direct action, no page, shown while a newer WSA-Next is out
 #pragma once
 #include "core/DataSize.h"
 #include "core/Install.h"

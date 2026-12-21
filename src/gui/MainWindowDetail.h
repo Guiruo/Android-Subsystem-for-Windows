@@ -48,7 +48,6 @@ enum Command : UINT {
     CmdAndroidFiles,     // Android > Android files (com.android.documentsui, D#103)
     CmdRegister,  // Google Play registration: Android > menu and the button in the "This PC" card
     CmdRefreshGooglePlay,
-    CmdSupport,   // unused: the upstream "Donate" row was removed from the pane
     CmdUpdateApp,    // Help > Update WSA-Next, and its pane row while a newer one is out
     CmdUpdateCheck,  // Help > Check for updates automatically (the background host's look, core/Update.h)
     CmdElevationMagisk,  // Android > Magisk: root for apps through the official Magisk (core/Magisk.h)

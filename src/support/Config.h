@@ -38,8 +38,6 @@ inline constexpr wchar_t kSetupUpgradeCode[] = L"{8F4A9E21-6C3D-4B7A-9E12-5D8A1C
 // GitHub: "releases/download/components/<asset>" holds the manifest and Android disk images,
 // while the "latest" release stays clean with only WSA-Next.msi and WSA-Next.zip.
 inline constexpr wchar_t kGitHubRepo[] = L"wesmar/wsa-next";
-// The project's page, with the ways to support it (the window's "Support" button).
-inline constexpr wchar_t kSupportUrl[] = L"https://kvc.pl/wsa-next";
 inline constexpr wchar_t kManifestAsset[] = L"manifest.json";
 // The architecture of this build. A release is built for one architecture (manifest "arch", absent:
 // x64) and WSA-Next installs only releases of its own. Windows on ARM has its own GitHub release

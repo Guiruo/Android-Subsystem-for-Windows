@@ -5,7 +5,7 @@
 // sections of rows. A menu row stands for a Settings-style page beside the pane: the owner builds
 // the page from the row's menu tree (Snapshot), so every command that used to be on the top menu
 // bar is a row of its page, with the state ApplyMenuState gave it. Button rows are real child
-// buttons placed over their row by the owner (Apps, Donate, Update app).
+// buttons placed over their row by the owner (Apps, Update app).
 //
 // Keyboard: Alt+mnemonic or F10 goes to that row's page. Mouse: a click goes to the page.
 #pragma once

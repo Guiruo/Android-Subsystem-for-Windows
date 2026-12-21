@@ -241,7 +241,6 @@ void MainWindow::OnCommand(UINT id, UINT /*code*/, HWND control) {
     case CmdSourceLocal: SetSource(L"local"); break;
     case CmdSourceCustom: EditCustomSource(); break;
     case CmdReleases: OpenInBrowser(std::format(L"https://github.com/{}/releases", Config::kGitHubRepo).c_str()); break;
-    case CmdSupport: OpenInBrowser(Config::kSupportUrl); break;
     case CmdUpdateApp: UpdateApp(); break;
     case CmdUpdateCheck: Core::Update::SetAutomaticCheck(!Core::Update::AutomaticCheck()); break;
     case CmdViewLog:

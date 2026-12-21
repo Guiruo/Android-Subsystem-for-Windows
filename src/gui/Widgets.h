@@ -56,7 +56,7 @@ inline constexpr wchar_t Play = 0xE768, Stop = 0xE71A, Pin = 0xE718, Download = 
 inline constexpr wchar_t Folder = 0xE8B7, Check = 0xE73E, Refresh = 0xE72C, Power = 0xE7E8;
 inline constexpr wchar_t Sync = 0xE895, Repair = 0xE90F, Rocket = 0xF3B3, OpenInNew = 0xE8A7, Undo = 0xE7A7;
 inline constexpr wchar_t StatusOk = 0xE930, StatusWarn = 0xE7BA, StatusError = 0xEA39, Info = 0xE946;
-inline constexpr wchar_t Bluetooth = 0xE702, Heart = 0xEB51, HeartFill = 0xEB52;
+inline constexpr wchar_t Bluetooth = 0xE702;
 inline constexpr wchar_t AllApps = 0xE71D, Search = 0xE721, More = 0xE712, Close = 0xE8BB, Upload = 0xE898;
 inline constexpr wchar_t Home = 0xE80F, Globe = 0xE774, Phone = 0xE717, View = 0xE890;  // the navigation pane
 }  // namespace Icon

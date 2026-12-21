@@ -147,7 +147,6 @@ BEGIN
     IDS_BTN_LAUNCH                   "Launch"
     IDS_BTN_CHANGE                   "Change"
     IDS_BTN_LOG                      "Log"
-    IDS_BTN_SUPPORT                  "Donate"
     IDS_BTN_REGISTER                 "Register…"
     IDS_BTN_APP_UPDATE               "Update app"
     IDS_BTN_ROLLBACK                 "Roll back"
