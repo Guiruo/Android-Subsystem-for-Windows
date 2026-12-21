@@ -19,24 +19,6 @@
 
 namespace WN::Ui {
 
-// The navigation icons' colours, one per row as in Windows 11 Settings: a shade that reads on
-// the light layers and one for the dark layers (picked at paint time, DarkTheme()).
-struct NavIconColor {
-    D2D1_COLOR_F light, dark;
-    [[nodiscard]] D2D1_COLOR_F Get() const noexcept { return DarkTheme() ? dark : light; }
-};
-namespace NavColor {
-inline constexpr NavIconColor Home{Rgb(0xCA5010), Rgb(0xF7630C)};      // orange
-inline constexpr NavIconColor File{Rgb(0x9A7B0A), Rgb(0xE8B93E)};      // amber
-inline constexpr NavIconColor Source{Rgb(0x038387), Rgb(0x4FD1C5)};    // teal
-inline constexpr NavIconColor Android{Rgb(0x14783F), Rgb(0x3DDC84)};   // Android green
-inline constexpr NavIconColor Bluetooth{Rgb(0x0067C0), Rgb(0x3BA4FF)};  // Bluetooth blue
-inline constexpr NavIconColor Apps{Rgb(0x744DA9), Rgb(0xB49FDB)};      // purple
-inline constexpr NavIconColor View{Rgb(0xD13438), Rgb(0xF1707B)};      // coral
-inline constexpr NavIconColor Help{Rgb(0x005FB8), Rgb(0x6CB8F5)};      // blue
-inline constexpr NavIconColor Support{Rgb(0xBF3989), Rgb(0xDB61A2)};   // sponsor pink
-}  // namespace NavColor
-
 class MenuBar {
 public:
     explicit MenuBar(const Fonts& fonts);
@@ -49,7 +31,7 @@ public:
     void SetIdentity(std::wstring title, std::wstring subtitle);  // the block at the pane's top
     void AddHome(std::wstring label);                              // the Home row (no menu)
     void AddSection(std::wstring label);                           // a section heading
-    HMENU AddMenu(std::wstring label, wchar_t icon, NavIconColor color);
+    HMENU AddMenu(std::wstring label, wchar_t icon);  // the icon stands monochrome, in the text colour
     void AddButtonRow(UINT command);  // a row the owner covers with its button of this command
     HMENU CreatePopup();              // context menus, owned by the pane as well
     // `column` starts a new column (long lists such as the languages).
@@ -67,8 +49,13 @@ public:
     void Layout(float width, float height);
     // The selected row carries the fill and accent bar, as in Settings: the Home row while
     // `homeSelected`, else the menu row `selectedMenu` (-1: neither, the Apps page is showing
-    // and its button row is the selected one instead).
-    void Paint(Canvas& c, bool homeSelected, int selectedMenu) const;
+    // and its button row is the selected one instead). While the owner animates a page switch
+    // it passes `indicator`, the fill and bar's place on their way from the old row to the new
+    // one, and the static selected fill stands down.
+    void Paint(Canvas& c, bool homeSelected, int selectedMenu, const D2D1_RECT_F* indicator = nullptr) const;
+    // Where the selectable rows stand, for that animation (empty: no such row).
+    [[nodiscard]] D2D1_RECT_F HomeRect() const;
+    [[nodiscard]] D2D1_RECT_F MenuRect(int menu) const;
     [[nodiscard]] D2D1_RECT_F Bounds() const { return m_bounds; }
     [[nodiscard]] D2D1_RECT_F ButtonRect(UINT command) const;  // empty when there is no such row
 
@@ -124,7 +111,6 @@ private:
         RowKind kind;
         std::wstring label;              // Home, Section and Menu rows
         wchar_t icon = 0;                // Home and Menu rows
-        NavIconColor color{NavColor::Help};
         int menu = -1;                   // Menu rows: index into m_tops
         UINT command = 0;                // Button rows
         D2D1_RECT_F rect{};

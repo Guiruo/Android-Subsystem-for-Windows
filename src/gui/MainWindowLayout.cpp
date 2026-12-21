@@ -63,6 +63,13 @@ void MainWindow::Layout() {
                      static_cast<int>(std::lround(r.top)), static_cast<int>(std::lround(r.right - r.left)),
                      static_cast<int>(std::lround(r.bottom - r.top)), SWP_NOZORDER | SWP_NOACTIVATE);
     };
+    // A page control: while a switch animates it stands m_contentDy lower, rising with the
+    // page (the pane's own rows never move).
+    auto placeContent = [&](UINT id, D2D1_RECT_F r) {
+        r.top += m_contentDy;
+        r.bottom += m_contentDy;
+        place(id, r);
+    };
 
     // The navigation pane down the left, full height; the content (page title, cards, log)
     // stands beside it. The pane's button rows are covered by their buttons; "Update app" shows
@@ -79,8 +86,10 @@ void MainWindow::Layout() {
     // The page below its title: a menu page's cards scroll in here, and the apps panel fills
     // it on the Apps page (no drawer beside the cards, the window does not grow for it).
     m_pageRect = {contentLeft, f.F(kPageTitleTop + kPageTitleH + kPageTitleGap), W - m, H - m};
-    m_apps.Place({static_cast<LONG>(std::lround(m_pageRect.left)), static_cast<LONG>(std::lround(m_pageRect.top)),
-                  static_cast<LONG>(std::lround(m_pageRect.right)), static_cast<LONG>(std::lround(m_pageRect.bottom))});
+    m_apps.Place({static_cast<LONG>(std::lround(m_pageRect.left)),
+                  static_cast<LONG>(std::lround(m_pageRect.top + m_contentDy)),
+                  static_cast<LONG>(std::lround(m_pageRect.right)),
+                  static_cast<LONG>(std::lround(m_pageRect.bottom + m_contentDy))});
     LayoutPage();
     // The Home page's controls stand only there; on another page they are hidden, and the
     // keyboard does not stay on one of them.
@@ -107,19 +116,19 @@ void MainWindow::Layout() {
     for (UINT id : {IDS_LABEL_SOURCE, IDS_LABEL_FOLDER, IDS_LABEL_DOWNLOAD})
         m_labelWidth = std::max(m_labelWidth, std::ceil(TextWidth(f, Font::Label, Text::Get(id)) + f.F(16)));
     m_rowSource = {left, cy, right, cy + row};
-    place(CmdSourceMenu, {left + m_labelWidth, cy, right, cy + row});
+    placeContent(CmdSourceMenu, {left + m_labelWidth, cy, right, cy + row});
     cy += row + f.F(6);
     m_rowFolder = {left, cy, right - bw - gap, cy + row};
-    place(CmdChangeFolder, {right - bw, cy, right, cy + row});
+    placeContent(CmdChangeFolder, {right - bw, cy, right, cy + row});
     cy += row + f.F(6);
     m_rowDownload = {left, cy, right - bw - gap, cy + row};
-    place(CmdBtToggle, {right - bw, cy, right, cy + row});
+    placeContent(CmdBtToggle, {right - bw, cy, right, cy + row});
     cy += row + f.F(12);
     m_progressRect = {left, cy, right, cy + f.F(4)};
     cy += f.F(4 + 12);
-    place(CmdInstall, {right - bw, cy, right, cy + bh});
-    place(CmdLaunch, {right - 2 * bw - gap, cy, right - bw - gap, cy + bh});
-    place(CmdCancel, {right - 3 * bw - 2 * gap, cy, right - 2 * bw - 2 * gap, cy + bh});
+    placeContent(CmdInstall, {right - bw, cy, right, cy + bh});
+    placeContent(CmdLaunch, {right - 2 * bw - gap, cy, right - bw - gap, cy + bh});
+    placeContent(CmdCancel, {right - 3 * bw - 2 * gap, cy, right - 2 * bw - 2 * gap, cy + bh});
     m_statusRect = {left, cy, right - 3 * bw - 2 * gap - f.F(12), cy + bh};
 
     // Log expander and log at the bottom. The cards above keep the height their rows need; the log
@@ -128,10 +137,10 @@ void MainWindow::Layout() {
     const float logH = m_logVisible ? std::max(f.F(60), std::min({f.F(kLogH), H * 0.4f, spare})) : 0;
     const float expanderH = f.F(28);
     const float expanderTop = H - m - logH - expanderH - (m_logVisible ? f.F(4) : 0);
-    place(CmdExpand, {contentLeft - f.F(4), expanderTop, contentLeft + f.F(160), expanderTop + expanderH});
+    placeContent(CmdExpand, {contentLeft - f.F(4), expanderTop, contentLeft + f.F(160), expanderTop + expanderH});
     if (m_logVisible) {
         m_logCard = {contentLeft, expanderTop + expanderH + f.F(4), W - m, H - m};
-        place(kIdLog, Inset(m_logCard, f.F(4), f.F(4)));
+        placeContent(kIdLog, Inset(m_logCard, f.F(4), f.F(4)));
     }
 
     // This PC (left) and Components (right) share the space between.
@@ -149,7 +158,7 @@ void MainWindow::Layout() {
         m_registerWidth = std::ceil(TextWidth(f, Font::Body, text) + f.F(22 + 30));
         const float rowTop = y + p + f.F(kHeaderH + 8 + 5 * kSystemRowH);
         const float top = rowTop + (f.F(kSystemRowH) - bh) / 2;
-        place(CmdRegister, {split - p - m_registerWidth, top, split - p, top + bh});
+        placeContent(CmdRegister, {split - p - m_registerWidth, top, split - p, top + bh});
         // Not over the card's edge when a screen is too low for the whole card (a maximized window).
         const bool fits = top + bh <= m_systemCard.bottom - f.F(4);
         ShowWindow(button, home && ShowsGooglePlay() && fits ? SW_SHOWNA : SW_HIDE);
@@ -286,9 +295,16 @@ void MainWindow::Paint() {
     GetClientRect(m_hwnd, &client);
     m_tips.Cut().clear();
     Ui::Paint(ps.dc(), client, m_fonts, [&](Canvas& c) {
-        c.CollectCut(&m_tips.Cut());
+        if (!m_pageAnim) c.CollectCut(&m_tips.Cut());  // cut text stands shifted while switching
         c.Clear(Graphics::Get().Base());
-        m_menu.Paint(c, m_page == Page::Home, PageMenu(m_page));
+        const D2D1_RECT_F indicator = m_pageAnim ? PageAnimIndicator() : D2D1_RECT_F{};
+        m_menu.Paint(c, m_page == Page::Home, PageMenu(m_page), m_pageAnim ? &indicator : nullptr);
+        // The page beside the pane, clipped to its ground: while a switch animates it fades
+        // in rising from below, never spilling over the pane or out of the window.
+        const D2D1_RECT_F content{m_menu.Bounds().right, 0, static_cast<float>(client.right),
+                                 static_cast<float>(client.bottom)};
+        c.PushClip(content);
+        if (m_pageAnim) c.PushLayer(m_contentOpacity, m_contentDy);
         c.Text(PageTitle(), m_pageTitleRect, Font::Title, Color::Text);
         if (m_page == Page::Home) {
             PaintReleaseCard(c);
@@ -301,6 +317,8 @@ void MainWindow::Paint() {
         } else if (PageMenu(m_page) >= 0) {
             PaintPage(c);
         }  // the Apps page is the apps panel itself, a child window over m_pageRect
+        if (m_pageAnim) c.PopLayer();
+        c.PopClip();
     });
 }
 

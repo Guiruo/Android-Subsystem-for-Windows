@@ -26,7 +26,7 @@ void MainWindow::BuildMenus() {
     m.AddHome(Text::Get(IDS_NAV_HOME));
     m.AddSection(Text::Get(IDS_NAV_SECTION_INSTALL));
 
-    HMENU file = m.AddMenu(Text::Get(IDS_MENU_FILE), Icon::Folder, NavColor::File);
+    HMENU file = m.AddMenu(Text::Get(IDS_MENU_FILE), Icon::Folder);
     item(file, CmdInstall, IDS_MI_INSTALL, L"Ctrl+I");
     item(file, CmdCancel, IDS_CANCEL, L"Esc");
     item(file, CmdCheck, IDS_MI_CHECK, L"F5");
@@ -56,7 +56,7 @@ void MainWindow::BuildMenus() {
     m.AddSeparator(file);
     item(file, CmdExit, IDS_MI_EXIT, L"Ctrl+Q");
 
-    m_sourceMenu = m.AddMenu(Text::Get(IDS_MENU_SOURCE), Icon::Globe, NavColor::Source);
+    m_sourceMenu = m.AddMenu(Text::Get(IDS_MENU_SOURCE), Icon::Globe);
     item(m_sourceMenu, CmdSourceGitHub, IDS_MI_SRC_GITHUB, L"", true);
     item(m_sourceMenu, CmdSourceMirror, IDS_MI_SRC_MIRROR, L"", true);
     item(m_sourceMenu, CmdSourceLocal, IDS_MI_SRC_LOCAL, L"", true);
@@ -67,7 +67,7 @@ void MainWindow::BuildMenus() {
     m.AddSection(Text::Get(IDS_NAV_SECTION_DEVICE));
 
     // Android: the two things opened most often, then one submenu per subject.
-    HMENU android = m.AddMenu(Text::Get(IDS_MENU_ANDROID), Icon::Phone, NavColor::Android);
+    HMENU android = m.AddMenu(Text::Get(IDS_MENU_ANDROID), Icon::Phone);
     item(android, CmdAndroidSettings, IDS_MI_ANDROID_SETTINGS);
     item(android, CmdAndroidFiles, IDS_MI_ANDROID_FILES);
     m.AddItem(android, CmdUsbDevices, Text::Get(IDS_USB_TITLE) + L"…", L"Ctrl+U");
@@ -151,7 +151,7 @@ void MainWindow::BuildMenus() {
     item(developer, CmdDeveloperMode, IDS_MI_DEV_MODE);
     item(developer, CmdCopyAdb, IDS_MI_COPY_ADB);
 
-    HMENU bluetooth = m.AddMenu(Text::Get(IDS_MENU_BLUETOOTH), Icon::Bluetooth, NavColor::Bluetooth);
+    HMENU bluetooth = m.AddMenu(Text::Get(IDS_MENU_BLUETOOTH), Icon::Bluetooth);
     item(bluetooth, CmdBtStart, IDS_MI_BT_START, L"Ctrl+B");
     item(bluetooth, CmdBtStop, IDS_MI_BT_STOP);
     m.AddSeparator(bluetooth);
@@ -163,7 +163,7 @@ void MainWindow::BuildMenus() {
 
     m.AddSection(Text::Get(IDS_NAV_SECTION_PERSONAL));
 
-    HMENU view = m.AddMenu(Text::Get(IDS_MENU_VIEW), Icon::View, NavColor::View);
+    HMENU view = m.AddMenu(Text::Get(IDS_MENU_VIEW), Icon::View);
     item(view, CmdApps, IDS_MI_APPS, L"Ctrl+P");
     m.AddSeparator(view);
     item(view, CmdViewLog, IDS_MI_LOG, L"Ctrl+L");
@@ -197,7 +197,7 @@ void MainWindow::BuildMenus() {
                   true);
     }
 
-    HMENU help = m.AddMenu(Text::Get(IDS_MENU_HELP), Icon::Info, NavColor::Help);
+    HMENU help = m.AddMenu(Text::Get(IDS_MENU_HELP), Icon::Info);
     item(help, CmdUpdateApp, IDS_MI_UPDATE_APP);
     item(help, CmdUpdateCheck, IDS_MI_UPDATE_CHECK);
     m.AddSeparator(help);
@@ -364,6 +364,23 @@ bool IsToggleCommand(UINT id) {
 // Page metrics, DIP: Settings' rows and the air between its groups.
 constexpr float kPageRowH = 52, kGroupTitleH = 22, kGroupTitleGap = 6, kGroupGap = 20;
 
+// A page switch, as in Settings: the content fades in rising kPageRise DIP over
+// kPageAnimMs, the pane's indicator travels between the rows over kNavAnimMs, both easing out.
+constexpr ULONGLONG kPageAnimMs = 280, kNavAnimMs = 200;
+constexpr float kPageRise = 26;
+
+float EaseOut(float t) {  // cubic
+    const float u = 1.0f - std::clamp(t, 0.0f, 1.0f);
+    return 1.0f - u * u * u;
+}
+
+// Windows' own animation setting (Settings > Accessibility > Visual effects > Animation
+// effects): off there, pages switch at once here too.
+bool AnimationsEnabled() {
+    BOOL enabled = TRUE;
+    return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) || enabled;
+}
+
 }  // namespace
 
 int MainWindow::PageMenu(Page page) const {
@@ -394,6 +411,9 @@ void MainWindow::ShowPage(Page page, bool focusPage) {
         if (PageMenu(page) >= 0) RebuildPage();  // the same page again: its state, read anew
     } else {
         const bool appsHadFocus = m_page == Page::Apps && GetFocus() == m_apps.hwnd();
+        // Where the pane's indicator stands now: the old row, or mid-flight when pages are
+        // clicked in quick succession (the newest page wins, nothing queues).
+        const D2D1_RECT_F indicatorFrom = m_pageAnim ? PageAnimIndicator() : NavRowRect(m_page);
         m_page = page;
         m_pageScroll.offset = 0;
         m_pageSelected = m_pageHot = -1;
@@ -414,6 +434,7 @@ void MainWindow::ShowPage(Page page, bool focusPage) {
             m_pageRows.clear();
         }
         Layout();
+        BeginPageAnimation(indicatorFrom);
         m_access.ChildrenChanged();
         if (appsHadFocus && page != Page::Apps && !focusPage) {
             m_pageFocus = true;  // the panel had the keyboard; the page rows take it
@@ -425,6 +446,77 @@ void MainWindow::ShowPage(Page page, bool focusPage) {
         SetFocus(m_hwnd);  // the page rows take the keyboard (WM_SETFOCUS lets them keep it)
     }
     InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+D2D1_RECT_F MainWindow::NavRowRect(Page page) const {
+    if (page == Page::Home) return m_menu.HomeRect();
+    if (page == Page::Apps) return m_menu.ButtonRect(CmdApps);
+    return m_menu.MenuRect(PageMenu(page));
+}
+
+D2D1_RECT_F MainWindow::PageAnimIndicator() const {
+    const float t = EaseOut(static_cast<float>(GetTickCount64() - m_pageAnimStart) / static_cast<float>(kNavAnimMs));
+    const auto at = [t](float from, float to) { return from + (to - from) * t; };
+    return {at(m_pageAnimFrom.left, m_pageAnimTo.left), at(m_pageAnimFrom.top, m_pageAnimTo.top),
+            at(m_pageAnimFrom.right, m_pageAnimTo.right), at(m_pageAnimFrom.bottom, m_pageAnimTo.bottom)};
+}
+
+void MainWindow::SetContentOpacity(float opacity) {
+    m_contentOpacity = opacity;
+    for (UINT id : {CmdSourceMenu, CmdChangeFolder, CmdBtToggle, CmdCancel, CmdLaunch, CmdInstall, CmdRegister, CmdExpand})
+        m_looks[id].opacity = opacity;
+}
+
+void MainWindow::BeginPageAnimation(D2D1_RECT_F from) {
+    const D2D1_RECT_F to = NavRowRect(m_page);
+    const bool usable = from.right > from.left && to.right > to.left;
+    if (!AnimationsEnabled() || !usable) {
+        EndPageAnimation();  // at once, and nothing left over from a switch cut short
+        return;
+    }
+    m_pageAnim = true;
+    m_pageAnimStart = GetTickCount64();
+    m_pageAnimFrom = from;
+    m_pageAnimTo = to;
+    m_contentDy = m_fonts.F(kPageRise);
+    SetContentOpacity(0);
+    ButtonLook& apps = m_looks[CmdApps];
+    apps.selected = false;  // the travelling indicator stands for the selection meanwhile
+    apps.navIndicator = true;
+    apps.navIndicatorDy = from.top - m_menu.ButtonRect(CmdApps).top;
+    Layout();  // the child controls take their lowered places
+    InvalidateRect(GetDlgItem(m_hwnd, CmdApps), nullptr, FALSE);
+    StartAnimation();
+}
+
+bool MainWindow::TickPageAnimation() {
+    if (!m_pageAnim) return false;
+    const ULONGLONG elapsed = GetTickCount64() - m_pageAnimStart;
+    if (elapsed >= kPageAnimMs) {
+        EndPageAnimation();
+        return false;
+    }
+    const float t = EaseOut(static_cast<float>(elapsed) / static_cast<float>(kPageAnimMs));
+    m_contentDy = m_fonts.F(kPageRise) * (1.0f - t);
+    SetContentOpacity(t);
+    ButtonLook& apps = m_looks[CmdApps];
+    apps.navIndicatorDy = PageAnimIndicator().top - m_menu.ButtonRect(CmdApps).top;
+    Layout();  // the child controls rise with the page; the whole window repaints
+    InvalidateRect(GetDlgItem(m_hwnd, CmdApps), nullptr, FALSE);
+    return true;
+}
+
+void MainWindow::EndPageAnimation() {
+    if (!m_pageAnim && m_contentDy == 0 && m_contentOpacity == 1) return;
+    m_pageAnim = false;
+    m_contentDy = 0;
+    SetContentOpacity(1);
+    ButtonLook& apps = m_looks[CmdApps];
+    apps.navIndicator = false;
+    apps.navIndicatorDy = 0;
+    apps.selected = m_page == Page::Apps;
+    Layout();  // everything back at its exact place
+    InvalidateRect(GetDlgItem(m_hwnd, CmdApps), nullptr, FALSE);
 }
 
 // The current page's rows from its menu tree: a submenu is a group (its name above its card),
@@ -606,7 +698,8 @@ void MainWindow::PaintPage(Canvas& c) {
 int MainWindow::PageRowAt(POINT client) const {
     const float x = static_cast<float>(client.x), y = static_cast<float>(client.y);
     if (x < m_pageRect.left || x >= m_pageRect.right || y < m_pageRect.top || y >= m_pageRect.bottom) return -1;
-    const float contentY = y - m_pageRect.top + m_pageScroll.offset;
+    // While a switch animates the rows stand m_contentDy lower than their places.
+    const float contentY = y - m_pageRect.top - m_contentDy + m_pageScroll.offset;
     for (std::size_t i = 0; i < m_pageRows.size(); ++i) {
         const PageRow& row = m_pageRows[i];
         if (!row.group && contentY >= row.top && contentY < row.top + row.height) return static_cast<int>(i);

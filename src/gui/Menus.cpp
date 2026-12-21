@@ -128,14 +128,14 @@ void MenuBar::SetIdentity(std::wstring title, std::wstring subtitle) {
 }
 
 void MenuBar::AddHome(std::wstring label) {
-    m_rows.push_back({RowKind::Home, std::move(label), Icon::Home, NavColor::Home});
+    m_rows.push_back({RowKind::Home, std::move(label), Icon::Home});
 }
 
 void MenuBar::AddSection(std::wstring label) {
     m_rows.push_back({RowKind::Section, std::move(label)});
 }
 
-HMENU MenuBar::AddMenu(std::wstring label, wchar_t icon, NavIconColor color) {
+HMENU MenuBar::AddMenu(std::wstring label, wchar_t icon) {
     wchar_t mnemonic = 0;
     if (const std::size_t amp = label.find(L'&'); amp != std::wstring::npos && amp + 1 < label.size()) {
         mnemonic = static_cast<wchar_t>(std::towlower(label[amp + 1]));
@@ -149,7 +149,7 @@ HMENU MenuBar::AddMenu(std::wstring label, wchar_t icon, NavIconColor color) {
     HMENU handle = menu.get();
     Prepare(handle);
     const int index = static_cast<int>(m_tops.size());
-    m_rows.push_back({RowKind::Menu, label, icon, color, index});
+    m_rows.push_back({RowKind::Menu, label, icon, index});
     m_tops.push_back({std::move(label), mnemonic, std::move(menu)});
     return handle;
 }
@@ -264,6 +264,18 @@ void MenuBar::Layout(float width, float height) {
     }
 }
 
+D2D1_RECT_F MenuBar::HomeRect() const {
+    for (const Row& row : m_rows)
+        if (row.kind == RowKind::Home) return row.rect;
+    return {};
+}
+
+D2D1_RECT_F MenuBar::MenuRect(int menu) const {
+    for (const Row& row : m_rows)
+        if (row.kind == RowKind::Menu && row.menu == menu) return row.rect;
+    return {};
+}
+
 D2D1_RECT_F MenuBar::ButtonRect(UINT command) const {
     for (const auto& row : m_rows)
         if (row.kind == RowKind::Button && row.command == command) return row.rect;
@@ -322,7 +334,7 @@ ID2D1Bitmap* MenuBar::IdentityBitmap(Canvas& c) const {
     return m_identityBitmap.Get();
 }
 
-void MenuBar::Paint(Canvas& c, bool homeSelected, int selectedMenu) const {
+void MenuBar::Paint(Canvas& c, bool homeSelected, int selectedMenu, const D2D1_RECT_F* indicator) const {
     const auto& f = m_fonts;
     // The pane itself: a card layer over the backdrop, parted from the content by one stroke.
     c.Fill(m_bounds, Color::Card);
@@ -344,6 +356,11 @@ void MenuBar::Paint(Canvas& c, bool homeSelected, int selectedMenu) const {
     c.Text(m_identityTitle, {textLeft, tileRect.top + f.F(4), textRight, tileRect.top + f.F(24)}, Font::Strong, Color::Text);
     c.Text(m_identitySubtitle, {textLeft, tileRect.top + f.F(24), textRight, tileRect.bottom - f.F(2)}, Font::Caption, Color::Text2);
 
+    if (indicator) {  // the selected fill and accent bar, on their way to the new row
+        c.Fill(*indicator, Color::Selected, f.F(6));
+        const float mid = (indicator->top + indicator->bottom) / 2;
+        c.Fill({indicator->left, mid - f.F(8), indicator->left + f.F(3), mid + f.F(8)}, Color::Accent, f.F(1.5f));
+    }
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         const Row& row = m_rows[i];
         if (row.kind == RowKind::Button) continue;  // the owner's button draws itself there
@@ -353,16 +370,17 @@ void MenuBar::Paint(Canvas& c, bool homeSelected, int selectedMenu) const {
         }
         const bool selected = (row.kind == RowKind::Menu && row.menu == selectedMenu) ||
                               (row.kind == RowKind::Home && homeSelected);
-        if (selected) c.Fill(row.rect, Color::Selected, f.F(6));
-        else if (static_cast<int>(i) == m_hot) c.Fill(row.rect, Color::Hover, f.F(6));
-        if (selected) {  // the accent bar at the row's left, as in Settings
+        if (selected && !indicator) c.Fill(row.rect, Color::Selected, f.F(6));
+        else if (!selected && static_cast<int>(i) == m_hot) c.Fill(row.rect, Color::Hover, f.F(6));
+        if (selected && !indicator) {  // the accent bar at the row's left, as in Settings
             const float mid = (row.rect.top + row.rect.bottom) / 2;
             c.Fill({row.rect.left, mid - f.F(8), row.rect.left + f.F(3), mid + f.F(8)}, Color::Accent, f.F(1.5f));
         }
-        // The row's Segoe Fluent Icons glyph, coloured as in Settings; no chevron: the row
-        // opens its page beside the pane, it does not fly a menu out.
+        // The row's Segoe Fluent Icons glyph, monochrome in the text colour (black on the
+        // light theme, white on the dark one); no chevron: the row opens its page beside the
+        // pane, it does not fly a menu out.
         c.Text(std::wstring(1, row.icon), {row.rect.left + f.F(8), row.rect.top, row.rect.left + f.F(34), row.rect.bottom},
-               Font::IconLarge, row.color.Get(), Align::Center);
+               Font::IconLarge, Color::Text, Align::Center);
         c.Text(row.label, {row.rect.left + f.F(42), row.rect.top, row.rect.right - f.F(12), row.rect.bottom}, Font::Body,
                Color::Text);
     }

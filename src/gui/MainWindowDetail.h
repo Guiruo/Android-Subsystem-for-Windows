@@ -177,8 +177,9 @@ struct ButtonSpec {
 inline const ButtonSpec kButtons[] = {
     // The navigation pane's button rows first, in the order they stand there, which is the Tab
     // order: Apps under "Android and devices", Donate and Update app under "Appearance and
-    // support". Their icon colours and the Apps row's selected state are set as they are drawn
-    // (the palette follows the theme). Update app shows only while a newer WSA-Next is out.
+    // support". Their icons stand monochrome in the text colour, as the pane's other rows;
+    // the Apps row's selected state is set as it is drawn. Update app shows only while a
+    // newer WSA-Next is out.
     {CmdApps, IDS_BTN_APPS, {ButtonKind::Nav, Icon::AllApps}},
     {CmdSupport, IDS_BTN_SUPPORT, {ButtonKind::Nav, Icon::HeartFill}},
     {CmdUpdateApp, IDS_BTN_APP_UPDATE, {ButtonKind::Nav, Icon::Sync, true, false, {}, {}, {}, {}, false, true}},

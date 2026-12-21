@@ -90,6 +90,16 @@ private:
     // so a language or theme switch stays on the same page.
     enum class Page { Home, File, Source, Android, Bluetooth, Apps, View, Help };
     void ShowPage(Page page, bool focusPage = false);
+    // The switch as in Settings: the new page fades in rising from below, and the pane's
+    // selected fill and accent bar travel from the old row to the new one. `from` is where
+    // that indicator stands as the switch begins (mid-flight, when pages are clicked in
+    // quick succession). No animation when Windows' own are off.
+    void BeginPageAnimation(D2D1_RECT_F from);
+    bool TickPageAnimation();   // the animation timer: true while the switch is still running
+    void EndPageAnimation();    // land at once (a resize, a DPI / theme / language change)
+    [[nodiscard]] D2D1_RECT_F NavRowRect(Page page) const;  // a page's row in the pane
+    [[nodiscard]] D2D1_RECT_F PageAnimIndicator() const;    // the indicator's place right now
+    void SetContentOpacity(float opacity);  // the Home controls fade with the page
     [[nodiscard]] std::wstring PageTitle() const;
     [[nodiscard]] int PageMenu(Page page) const;  // the pane menu behind a page, -1: Home / Apps
     [[nodiscard]] Page MenuPage(int menu) const;  // the page of a pane menu, in pane order
@@ -229,6 +239,12 @@ private:
     AppsPanel m_apps{m_fonts, AppsHooks()};
     // The page beside the pane and, on a menu page, its rows and where they stand.
     Page m_page = Page::Home;
+    // A page switch in flight: when it began, the indicator's way between the rows, and the
+    // content's rise and fade as they now stand (Layout places the child controls with them).
+    bool m_pageAnim = false;
+    ULONGLONG m_pageAnimStart = 0;
+    D2D1_RECT_F m_pageAnimFrom{}, m_pageAnimTo{};
+    float m_contentDy = 0, m_contentOpacity = 1;
     bool m_pageSwitching = false;  // ShowPage is opening / closing the apps panel itself
     bool m_pageFocus = false;      // the keyboard is on the page rows (the window itself has it)
     std::vector<PageRow> m_pageRows;

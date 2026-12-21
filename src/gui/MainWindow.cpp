@@ -201,7 +201,10 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         Paint();
         return 0;
     case WM_SIZE:
-        if (wParam != SIZE_MINIMIZED) Layout();
+        if (wParam != SIZE_MINIMIZED) {
+            EndPageAnimation();  // a resize lands the switch at once, at the new size
+            Layout();
+        }
         return 0;
     case WM_GETMINMAXINFO: {
         auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
@@ -216,6 +219,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_DPICHANGED: {
+        EndPageAnimation();
         m_fonts.Create(HIWORD(wParam));
         m_menu.Remeasure();
         m_log.Relayout();
@@ -358,13 +362,9 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (dis.CtlType == ODT_MENU) {
             m_menu.Draw(dis);
         } else if (auto it = m_looks.find(dis.CtlID); it != m_looks.end()) {
-            // The pane rows' icon colours follow the theme; "Apps" is the selected row while
-            // its page is showing.
-            if (dis.CtlID == CmdApps) {
-                it->second.iconColor = NavColor::Apps.Get();
-                it->second.selected = m_page == Page::Apps;
-            }
-            if (dis.CtlID == CmdSupport) it->second.iconColor = NavColor::Support.Get();
+            // "Apps" is the pane's selected row while its page is showing (while a switch
+            // animates, the travelling indicator stands for the selection instead).
+            if (dis.CtlID == CmdApps && !m_pageAnim) it->second.selected = m_page == Page::Apps;
             DrawButton(dis, m_fonts, it->second);
         }
         return TRUE;
@@ -415,7 +415,8 @@ LRESULT MainWindow::Handle(UINT message, WPARAM wParam, LPARAM lParam) {
             m_shown += (target - m_shown) * 0.18f;
             if (std::abs(target - m_shown) < 0.001f) m_shown = target;
             const bool indeterminate = (m_busy || m_refreshing) && m_progress.permille < 0;
-            if (!indeterminate && m_shown == target) KillTimer(m_hwnd, kAnimationTimer);
+            const bool pageAnim = TickPageAnimation();  // a page switch rides the same timer
+            if (!indeterminate && m_shown == target && !pageAnim) KillTimer(m_hwnd, kAnimationTimer);
             const RECT r{static_cast<LONG>(m_progressRect.left) - 1, static_cast<LONG>(m_progressRect.top) - 1,
                          static_cast<LONG>(m_progressRect.right) + 1, static_cast<LONG>(m_progressRect.bottom) + 1};
             InvalidateRect(m_hwnd, &r, FALSE);

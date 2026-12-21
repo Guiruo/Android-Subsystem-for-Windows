@@ -149,45 +149,51 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
 
     Paint(dis.hDC, dis.rcItem, f, [&](Canvas& c) {
         const D2D1_RECT_F r = ToF(dis.rcItem);
-        c.Clear(look.onCard ? g.Surface(Color::Card) : g.Base());
+        const auto fade = [&look](D2D1_COLOR_F color) { return Mix(color, look.opacity); };
+        c.Clear(fade(look.onCard ? g.Surface(Color::Card) : g.Base()));
         const float radius = f.F(4);
-        D2D1_COLOR_F fg = disabled ? Color::TextDisabled : pressed ? Color::Text2 : Color::Text;
+        D2D1_COLOR_F fg = fade(disabled ? Color::TextDisabled : pressed ? Color::Text2 : Color::Text);
 
         switch (look.kind) {
         case ButtonKind::Accent: {
             const D2D1_COLOR_F fill = disabled ? Color::ControlDisabled : pressed ? Color::AccentPressed : hot ? Color::AccentHot : Color::Accent;
-            c.Fill(r, fill, radius);
-            if (disabled) c.Stroke(r, Color::ControlStroke, radius);
-            else fg = pressed ? Color::OnAccentPressed : Color::OnAccent;
+            c.Fill(r, fade(fill), radius);
+            if (disabled) c.Stroke(r, fade(Color::ControlStroke), radius);
+            else fg = fade(pressed ? Color::OnAccentPressed : Color::OnAccent);
             break;
         }
         case ButtonKind::Expander:
         case ButtonKind::Icon:
-            if (hot || pressed) c.Fill(r, pressed ? Color::ControlPressed : Color::Hover, radius);
+            if (hot || pressed) c.Fill(r, fade(pressed ? Color::ControlPressed : Color::Hover), radius);
             break;
         case ButtonKind::Nav: {
             const float navRadius = f.F(6);
-            if (look.accent && !disabled) {
-                c.Fill(r, pressed ? Color::AccentPressed : hot ? Color::AccentHot : Color::Accent, navRadius);
-                fg = pressed ? Color::OnAccentPressed : Color::OnAccent;
+            if (look.navIndicator) {  // the selected fill and bar, passing through this row
+                const D2D1_RECT_F ind{r.left, r.top + look.navIndicatorDy, r.right, r.bottom + look.navIndicatorDy};
+                c.Fill(ind, fade(Color::Selected), navRadius);
+                const float mid = (ind.top + ind.bottom) / 2;
+                c.Fill({ind.left, mid - f.F(8), ind.left + f.F(3), mid + f.F(8)}, fade(Color::Accent), f.F(1.5f));
+            } else if (look.accent && !disabled) {
+                c.Fill(r, fade(pressed ? Color::AccentPressed : hot ? Color::AccentHot : Color::Accent), navRadius);
+                fg = fade(pressed ? Color::OnAccentPressed : Color::OnAccent);
             } else if (look.selected) {
-                c.Fill(r, Color::Selected, navRadius);
+                c.Fill(r, fade(Color::Selected), navRadius);
                 const float mid = (r.top + r.bottom) / 2;
-                c.Fill({r.left, mid - f.F(8), r.left + f.F(3), mid + f.F(8)}, Color::Accent, f.F(1.5f));
+                c.Fill({r.left, mid - f.F(8), r.left + f.F(3), mid + f.F(8)}, fade(Color::Accent), f.F(1.5f));
             } else if (hot || pressed) {
-                c.Fill(r, pressed ? Color::ControlPressed : Color::Hover, navRadius);
+                c.Fill(r, fade(pressed ? Color::ControlPressed : Color::Hover), navRadius);
             }
             break;
         }
         default:
             if (!disabled && look.glowColor) {
                 const D2D1_COLOR_F& gl = *look.glowColor;
-                c.Fill(r, Mix(gl, pressed ? 0.14f : hot ? 0.28f : 0.20f), radius);
-                c.Stroke(Inset(r, f.F(1.0f), f.F(1.0f)), Mix(gl, 0.22f), radius, f.F(2.5f));
-                c.Stroke(r, Mix(gl, hot ? 0.90f : 0.72f), radius);
+                c.Fill(r, fade(Mix(gl, pressed ? 0.14f : hot ? 0.28f : 0.20f)), radius);
+                c.Stroke(Inset(r, f.F(1.0f), f.F(1.0f)), fade(Mix(gl, 0.22f)), radius, f.F(2.5f));
+                c.Stroke(r, fade(Mix(gl, hot ? 0.90f : 0.72f)), radius);
             } else {
-                c.Fill(r, disabled ? Color::ControlDisabled : pressed ? Color::ControlPressed : hot ? Color::ControlHot : Color::Control, radius);
-                c.Stroke(r, Color::ControlStroke, radius);
+                c.Fill(r, fade(disabled ? Color::ControlDisabled : pressed ? Color::ControlPressed : hot ? Color::ControlHot : Color::Control), radius);
+                c.Stroke(r, fade(Color::ControlStroke), radius);
             }
             break;
         }
@@ -196,27 +202,27 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
         if (look.kind == ButtonKind::Combo) {
             c.Text(text, {r.left + pad, r.top, r.right - f.F(30), r.bottom}, Font::Body, fg);
             c.Text(std::wstring(1, Icon::ChevronDown), {r.right - f.F(28), r.top, r.right - f.F(8), r.bottom}, Font::IconSmall,
-                   disabled ? Color::TextDisabled : Color::Text2, Align::Center);
+                   fade(disabled ? Color::TextDisabled : Color::Text2), Align::Center);
         } else if (look.kind == ButtonKind::Expander) {
             const wchar_t chevron = look.expanded ? Icon::ChevronDown : Icon::ChevronRight;
-            c.Text(std::wstring(1, chevron), {r.left + f.F(4), r.top, r.left + f.F(20), r.bottom}, Font::IconSmall, Color::Text2,
-                   Align::Center);
+            c.Text(std::wstring(1, chevron), {r.left + f.F(4), r.top, r.left + f.F(20), r.bottom}, Font::IconSmall,
+                   fade(Color::Text2), Align::Center);
             const float tw = c.Width(text, Font::Strong);
             c.Text(text, {r.left + f.F(24), r.top, r.right, r.bottom}, Font::Strong, fg);
             if (!look.badge.empty()) {
                 const float bw = c.Width(look.badge, Font::Label) + f.F(12);
                 const D2D1_RECT_F b{r.left + f.F(30) + tw, r.top + f.F(6), r.left + f.F(30) + tw + bw, r.bottom - f.F(6)};
-                c.Fill(b, Mix(Color::Accent, 0.9f), (b.bottom - b.top) / 2);
-                c.Text(look.badge, b, Font::Label, Color::OnAccent, Align::Center);
+                c.Fill(b, fade(Mix(Color::Accent, 0.9f)), (b.bottom - b.top) / 2);
+                c.Text(look.badge, b, Font::Label, fade(Color::OnAccent), Align::Center);
             }
         } else if (look.kind == ButtonKind::Nav) {
             // Icon and label at the left, in the pane rows' columns (gui/Menus.cpp Paint).
             if (look.icon) {
-                const D2D1_COLOR_F iconFg = disabled                                          ? fg
-                                            : look.accent                                     ? fg
-                                            : look.iconHotColor && (hot || pressed || focus) ? *look.iconHotColor
-                                            : look.iconColor                                  ? *look.iconColor
-                                                                                              : Color::Text2;
+                // Monochrome, in the text colour (black on the light theme, white on the dark).
+                const D2D1_COLOR_F iconFg = disabled || look.accent ? fg
+                                            : look.iconHotColor && (hot || pressed || focus) ? fade(*look.iconHotColor)
+                                            : look.iconColor ? fade(*look.iconColor)
+                                                             : fg;
                 c.Text(std::wstring(1, look.icon), {r.left + f.F(8), r.top, r.left + f.F(34), r.bottom}, Font::IconLarge, iconFg,
                        Align::Center);
             }
@@ -229,17 +235,17 @@ void DrawButton(const DRAWITEMSTRUCT& dis, const Fonts& f, const ButtonLook& loo
             const float tw = std::min(c.Width(text, Font::Body), r.right - r.left - 2 * pad - iconW);
             float x = r.left + (r.right - r.left - iconW - tw) / 2;
             if (look.icon) {
-                const D2D1_COLOR_F iconFg = disabled                                          ? fg
-                                            : look.iconHotColor && (hot || pressed || focus) ? *look.iconHotColor
-                                            : look.iconColor                                  ? *look.iconColor
-                                            : look.kind == ButtonKind::Accent                 ? fg
-                                                                                              : Color::Text2;
+                const D2D1_COLOR_F iconFg = disabled ? fg
+                                            : look.iconHotColor && (hot || pressed || focus) ? fade(*look.iconHotColor)
+                                            : look.iconColor ? fade(*look.iconColor)
+                                            : look.kind == ButtonKind::Accent ? fg
+                                                                              : fade(Color::Text2);
                 c.Text(std::wstring(1, look.icon), {x, r.top, x + f.F(14), r.bottom}, Font::Icon, iconFg, Align::Center);
                 x += iconW;
             }
             c.Text(text, {x, r.top, x + tw + 1, r.bottom}, Font::Body, fg);
         }
-        if (focus) c.Stroke(r, Color::Text, look.kind == ButtonKind::Nav ? f.F(6) : radius, f.F(1.5f));
+        if (focus) c.Stroke(r, fade(Color::Text), look.kind == ButtonKind::Nav ? f.F(6) : radius, f.F(1.5f));
     });
 }
 

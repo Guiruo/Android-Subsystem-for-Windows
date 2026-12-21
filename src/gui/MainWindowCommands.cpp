@@ -1617,6 +1617,7 @@ void MainWindow::SetTheme(ThemeMode mode) {
 // The palette may have changed (View > Theme, or Windows' app mode with "Follow Windows"): the
 // title bar and backdrop, the menus (their background brush) and every surface are redone.
 void MainWindow::ApplyTheme() {
+    EndPageAnimation();  // the palette changes under the page: land the switch first
     ApplyBackdrop(m_hwnd);
     m_menu.Reset();
     BuildMenus();
@@ -1634,6 +1635,7 @@ std::wstring MainWindow::LanguageName(const std::wstring& code) const {
 
 // Everything that shows text is rebuilt; layout follows (labels change width, buttons stay equal).
 void MainWindow::ApplyLanguage() {
+    EndPageAnimation();
     m_fonts.Create(GetDpiForWindow(m_hwnd));  // the UI font follows the language (YaHei UI for Chinese)
     m_menu.Reset();
     BuildMenus();

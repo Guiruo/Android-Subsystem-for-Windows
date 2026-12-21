@@ -30,6 +30,12 @@ struct ButtonLook {
     std::optional<D2D1_COLOR_F> iconHotColor;  // icon colour under the mouse, pressed or focused
     bool selected = false;  // Nav: the pane's selected row (fill and accent bar, as in Settings)
     bool accent = false;    // Nav: accent fill, for the row that asks to be pressed (an update)
+    float opacity = 1;      // the page switching in: the content's buttons fade with it
+    // Nav, while a page switch animates: the selected fill and bar stand `navIndicatorDy`
+    // from the row's top (on their way between rows), drawn here because this child window
+    // covers the pane's own drawing of them.
+    bool navIndicator = false;
+    float navIndicatorDy = 0;
 };
 
 // Shared selection treatment for the apps panel and device picker.

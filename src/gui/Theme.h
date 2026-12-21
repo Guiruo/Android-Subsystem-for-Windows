@@ -52,7 +52,6 @@ inline D2D1_COLOR_F OnAccent = White(1.000f);         // text on accent fills, w
 inline D2D1_COLOR_F OnAccentPressed = White(0.800f);
 inline D2D1_COLOR_F AccentText = Rgb(0x3DDC84);  // Android green, for text on the layers
 inline D2D1_COLOR_F Bluetooth = Rgb(0x3BA4FF);   // Bluetooth blue, for icons on the layers
-inline D2D1_COLOR_F Support = Rgb(0xDB61A2);     // sponsor pink (GitHub Sponsors' heart), apart from green = action
 inline D2D1_COLOR_F Success = Rgb(0x6CCB5F);
 inline D2D1_COLOR_F Caution = Rgb(0xFCE100);
 inline D2D1_COLOR_F Critical = Rgb(0xFF99A4);
@@ -170,6 +169,10 @@ public:
     float ParagraphHeight(std::wstring_view text, float width, Font font);
     void PushClip(const D2D1_RECT_F& r);
     void PopClip();
+    // What is drawn until PopLayer stands `dy` lower and at `opacity` (a page switching in,
+    // as in Settings: fading and rising into place). One layer at a time.
+    void PushLayer(float opacity, float dy);
+    void PopLayer();
     // While set, Text lists here what it cuts short - the part that shows (gui/Tooltip.h).
     void CollectCut(std::vector<CutText>* cut) noexcept { m_cut = cut; }
 
@@ -178,6 +181,8 @@ private:
     ID2D1RenderTarget& m_rt;
     const Fonts& m_fonts;
     ComPtr<ID2D1SolidColorBrush> m_brush;
+    ComPtr<ID2D1Layer> m_layer;               // PushLayer's, made on first use
+    D2D1_MATRIX_3X2_F m_savedTransform{};     // the transform PopLayer restores
     std::vector<CutText>* m_cut = nullptr;
     std::vector<D2D1_RECT_F> m_clips;  // PushClip's, each within the one before
 };

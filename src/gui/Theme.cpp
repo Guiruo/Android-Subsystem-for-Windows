@@ -290,6 +290,22 @@ void Canvas::PopClip() {
     if (!m_clips.empty()) m_clips.pop_back();
 }
 
+void Canvas::PushLayer(float opacity, float dy) {
+    if (!m_layer) m_rt.CreateLayer(m_layer.GetAddressOf());
+    m_rt.GetTransform(&m_savedTransform);
+    const auto params = D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                              D2D1::Matrix3x2F::Identity(), opacity);
+    m_rt.PushLayer(params, m_layer.Get());
+    // The layer's contents stand lower: the offset first, then the transform already in use
+    // (the paint's own, which maps client coordinates onto the buffer).
+    m_rt.SetTransform(D2D1::Matrix3x2F::Translation(0, dy) * m_savedTransform);
+}
+
+void Canvas::PopLayer() {
+    m_rt.SetTransform(m_savedTransform);
+    m_rt.PopLayer();
+}
+
 // ---------------------------------------------------------------------------
 // Paint
 // ---------------------------------------------------------------------------
@@ -381,7 +397,7 @@ void UsePalette(bool dark) {
         ControlStroke = White(0.075f), InputStroke = White(0.300f);
         Text = White(1.000f), Text2 = White(0.786f), Text3 = White(0.545f), TextDisabled = White(0.363f);
         Accent = Rgb(0x1F8F55), AccentHot = Rgb(0x26A563), AccentPressed = Rgb(0x197646);
-        AccentText = Rgb(0x3DDC84), Bluetooth = Rgb(0x3BA4FF), Support = Rgb(0xDB61A2);
+        AccentText = Rgb(0x3DDC84), Bluetooth = Rgb(0x3BA4FF);
         Success = Rgb(0x6CCB5F), Caution = Rgb(0xFCE100), Critical = Rgb(0xFF99A4);
         Hover = White(0.045f), Selected = White(0.080f), Track = White(0.100f), Thumb = White(0.300f), ThumbHot = White(0.500f);
         Footer = Black(0.180f), FooterLine = White(0.060f);
@@ -394,7 +410,7 @@ void UsePalette(bool dark) {
         ControlStroke = Black(0.090f), InputStroke = Black(0.350f);
         Text = Black(0.896f), Text2 = Black(0.606f), Text3 = Black(0.446f), TextDisabled = Black(0.361f);
         Accent = Rgb(0x1F8F55), AccentHot = Rgb(0x23995B), AccentPressed = Rgb(0x1A7A49);
-        AccentText = Rgb(0x14783F), Bluetooth = Rgb(0x0067C0), Support = Rgb(0xBF3989);
+        AccentText = Rgb(0x14783F), Bluetooth = Rgb(0x0067C0);
         Success = Rgb(0x0F7B0F), Caution = Rgb(0x9D5D00), Critical = Rgb(0xC42B1C);
         Hover = Black(0.037f), Selected = Black(0.060f), Track = Black(0.120f), Thumb = Black(0.300f), ThumbHot = Black(0.450f);
         Footer = Black(0.030f), FooterLine = Black(0.080f);
