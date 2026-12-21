@@ -338,8 +338,6 @@ void MainWindow::ShowContextMenu(HWND target, POINT screen) {
     if (target == m_log.hwnd()) m_menu.TrackContext(m_hwnd, m_logMenu, screen);
 }
 
-}  // namespace WN::Ui
-
 // ---------------------------------------------------------------------------
 // The Settings-style pages beside the navigation pane
 // ---------------------------------------------------------------------------
@@ -646,3 +644,5 @@ void MainWindow::ActivatePageRow(int row) {
     SelectPageRow(row, false);
     OnCommand(r.id, 0, nullptr);  // the command itself, exactly as the menu sent it
 }
+
+}  // namespace WN::Ui
