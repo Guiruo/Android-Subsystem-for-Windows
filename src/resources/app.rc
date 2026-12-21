@@ -27,12 +27,12 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Marek Wesołowski - wesmar"
-            VALUE "FileDescription", "WSA-Next"
+            VALUE "FileDescription", "适用于 Windows 平台的Android™的子系统"
             VALUE "FileVersion", WSA_NEXT_VERSION_TEXT
             VALUE "InternalName", "WSA-Next"
             VALUE "LegalCopyright", "© 2026 Marek Wesołowski - wesmar"
             VALUE "OriginalFilename", "WSA-Next.exe"
-            VALUE "ProductName", "WSA-Next"
+            VALUE "ProductName", "适用于 Windows 平台的Android™的子系统"
             VALUE "ProductVersion", WSA_NEXT_VERSION_TEXT
             VALUE "Comments", "https://github.com/wesmar/wsa-next"
         END
