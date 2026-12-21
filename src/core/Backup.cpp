@@ -120,7 +120,7 @@ Result<fs::path> Save(const fs::path& parent, const std::wstring& release, const
     ULARGE_INTEGER free{};
     if (GetDiskFreeSpaceExW(parent.c_str(), &free, nullptr, nullptr) && free.QuadPart < bytes + (256ULL << 20))
         return Fail(Text::Format(IDS_BACKUP_NO_SPACE, FormatBytes(bytes), parent.wstring()));
-    const fs::path target = parent / (L"WSA-Next data " + Now(true));
+    const fs::path target = parent / (L"适用于 Windows 平台的Android™的子系统 data " + Now(true));
     std::error_code ec;
     fs::create_directories(target, ec);
     if (ec) return Fail(ErrorText(target.wstring(), static_cast<unsigned long>(ec.value())));
