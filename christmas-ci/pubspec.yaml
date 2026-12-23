@@ -1,0 +1,15 @@
+name: christmas
+description: 圣诞快乐 · 给老婆
+publish_to: none
+version: 7.2.0+72
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  prism_ui:
+    path: ./prism_ui
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/img/
