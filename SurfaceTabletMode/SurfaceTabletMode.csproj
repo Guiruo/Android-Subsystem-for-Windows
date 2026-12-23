@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>SurfaceTabletMode</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>3.1.75</Version>
+    <FileVersion>3.1.75.0</FileVersion>
+    <AssemblyVersion>3.1.75.0</AssemblyVersion>
+    <InformationalVersion>3.1.75</InformationalVersion>
+    <Title>Windows 工作区设置</Title>
+    <AssemblyTitle>Windows 工作区设置</AssemblyTitle>
+    <Copyright>归若</Copyright>
+    <Company>归若</Company>
+    <Product>Windows 工作区设置</Product>
+    <AssemblyName>WindowsWorkspace</AssemblyName>
+    <Description>Windows 工作区设置：Explorer Patcher 全部设置与 Surface 平板模式手动开关</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.251107005" />
+    <None Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="app-icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\avatar.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 非打包发布容易漏掉 PRI 与 XBF，缺了启动就崩，发布后补拷 -->
+  <Target Name="CopyWinUiResourcesToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_XbfFiles Include="$(OutDir)**\*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XbfFiles)"
+          DestinationFiles="@(_XbfFiles->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(OutDir)$(AssemblyName).pri"
+          DestinationFiles="$(PublishDir)resources.pri"
+          Condition="Exists('$(OutDir)$(AssemblyName).pri')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>
